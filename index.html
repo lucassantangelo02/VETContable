@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/png" href="/logo-vetcobranzas.png" />
+    <title>VETContable</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <!--
+      Splash screen "instantáneo": se renderiza apenas el WebView pinta el HTML,
+      antes de que el bundle de JS termine de cargar. Una vez que React monta
+      el componente <BootLoader/>, lo ocultamos con un fade desde main.tsx.
+
+      Usa el logo de la app (mismo archivo que el resto del frontend).
+    -->
+    <style>
+      #vc-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: #F5F2EB;
+        font-family: 'Inter', system-ui, sans-serif;
+        transition: opacity 0.35s ease;
+      }
+      #vc-splash.vc-splash-hide {
+        opacity: 0;
+        pointer-events: none;
+      }
+      #vc-splash .vc-splash-logo {
+        width: 48px;
+        height: 48px;
+        border-radius: 10px;
+        object-fit: contain;
+        margin-bottom: 18px;
+      }
+      #vc-splash .vc-splash-title {
+        font-size: 20px;
+        font-weight: 600;
+        color: #161A22;
+        margin-bottom: 4px;
+        letter-spacing: -0.01em;
+      }
+      #vc-splash .vc-splash-subtitle {
+        font-size: 12px;
+        color: #6C7384;
+        margin-bottom: 22px;
+      }
+      #vc-splash .vc-splash-spinner {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        border: 2px solid #D4CCBA;
+        border-top-color: #15324F;
+        animation: vc-splash-spin 0.8s linear infinite;
+      }
+      @keyframes vc-splash-spin {
+        to { transform: rotate(360deg); }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="vc-splash">
+      <img class="vc-splash-logo" src="/logo-vetcobranzas.png" alt="Dorronsoro" />
+      <div class="vc-splash-title">VETContable</div>
+      <div class="vc-splash-subtitle">Sistema contable · Laboratorio Dorronsoro</div>
+      <div class="vc-splash-spinner"></div>
+    </div>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

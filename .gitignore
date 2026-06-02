@@ -1,0 +1,41 @@
+node_modules
+dist
+dist-ssr
+*.local
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+.env
+.env.local
+
+# Rust / Tauri
+src-tauri/target
+src-tauri/gen
+src-tauri/Cargo.lock
+
+# Inno Setup output
+installer/
+
+# TypeScript build info
+*.tsbuildinfo
+
+# Salida de tsc para los archivos de config (se generan al compilar)
+vite.config.js
+vite.config.d.ts
+
+# Secretos — NUNCA commitear (el repo es público)
+# Claves de firma del updater y JSON de la service account de Drive.
+*.key
+*.key.pub
+drive-sa*.json
+service-account*.json
+*-service-account.json
+
+# Config local de Claude Code (personal, no compartir)
+.claude/settings.local.json

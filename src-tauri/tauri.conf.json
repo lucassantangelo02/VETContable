@@ -1,0 +1,65 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "VETContable",
+  "version": "0.2.0",
+  "identifier": "com.dorronsoro.vetcobranzas",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:5173",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "VETContable — Laboratorio Dorronsoro",
+        "width": 1400,
+        "height": 880,
+        "minWidth": 1024,
+        "minHeight": 700,
+        "resizable": true,
+        "fullscreen": false,
+        "center": true,
+        "decorations": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://github.com/lucassantangelo02/VETContable/releases/latest/download/latest.json"
+      ],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEVCNjQ4RUMzOTg1MDUyREIKUldUYlVsQ1l3NDVrNjhNWGsyNGdQTDUzVUVwTjZSWDVTWkRicElpTmRlUk1LUUd1NTZzS25GakMK"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "createUpdaterArtifacts": true,
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "category": "Productivity",
+    "shortDescription": "Gestión de cobranzas veterinarias",
+    "longDescription": "VETContable — sistema de gestión de deudas, pagos y reportes para distribuidoras veterinarias. Desarrollado a medida para Laboratorio Dorronsoro.",
+    "publisher": "Laboratorio Dorronsoro",
+    "copyright": "© 2026 Laboratorio Dorronsoro",
+    "windows": {
+      "wix": {
+        "language": "es-ES"
+      },
+      "nsis": {
+        "languages": ["Spanish"],
+        "displayLanguageSelector": false,
+        "installMode": "currentUser"
+      }
+    }
+  }
+}

@@ -1,0 +1,371 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ============================================================
+   Rediseño VetContable — Design Tokens
+   ────────────────────────────────────────────────────────────
+   Sistema de cremas paper-warm + tinta navy. Una sola paleta
+   coherente reemplaza los 4 azules + 6 pasteles de la versión
+   anterior. Toda variable usada en componentes pasa por acá.
+   ============================================================ */
+:root {
+  /* Superficies — todo en familia paper-warm, no slate-gray */
+  --bg:           #F5F2EB;
+  --surface:      #FFFFFF;
+  --surface-2:    #FBF8F1;
+  --surface-3:    #EFEAE0;
+  --surface-ink:  #15324F;
+
+  /* Tipografía — escala única, navy ink en lugar de slate */
+  --ink:          #161A22;
+  --ink-2:        #3F4654;
+  --muted:        #6C7384;
+  --faded:        #9DA3B0;
+  --on-ink:       #F5F2EB;
+
+  /* Líneas — borde "papel" tibio, no gris frío */
+  --line:         #E5DFD2;
+  --line-2:       #EFEBE0;
+  --line-strong:  #D4CCBA;
+
+  /* Acción primaria — navy profundo, único color de marca */
+  --brand:        #15324F;
+  --brand-hover:  #1E4773;
+  --brand-soft:   rgba(21, 50, 79, 0.06);
+  --brand-line:   rgba(21, 50, 79, 0.18);
+
+  /* Acento cálido — usado en MUY pocos lugares */
+  --accent:       #B85C2E;
+
+  /* Semánticos — versión apagada, no chillona */
+  --positive:     #0C6E47;
+  --positive-bg:  #E6EFE7;
+  --positive-line:#C4D9C5;
+
+  --attention:    #8A5410;
+  --attention-bg: #F5ECD7;
+  --attention-line:#E5D5A8;
+
+  --negative:     #8E2A2A;
+  --negative-bg:  #F1E2DE;
+  --negative-line:#DCBDB4;
+
+  /* Aging colors específicos */
+  --aging-3m:     #A07A1B;
+  --aging-6m:     #A55F1A;
+
+  /* Aliases para componentes legacy (compat con utilities) */
+  --bg-app:       #F5F2EB;
+  --bg-app-2:     #FBF8F1;
+  --bg-card:      #FFFFFF;
+  --bg-card-2:    #FBF8F1;
+  --bg-elevated:  #FFFFFF;
+  --text-primary: #161A22;
+  --text-secondary:#3F4654;
+  --text-muted:   #6C7384;
+  --text-faded:   #9DA3B0;
+  --border-soft:  #E5DFD2;
+  --border-softer:#EFEBE0;
+  --scrollbar-thumb: #D4CCBA;
+
+  /* Radii — máximo 14 en cards */
+  --r-sm: 6px;
+  --r:    8px;
+  --r-md: 10px;
+  --r-lg: 14px;
+
+  /* Shadows — mínimas, sin elevation excesiva */
+  --shadow-card:  0 1px 0 rgba(20, 25, 40, 0.03), 0 1px 2px rgba(20, 25, 40, 0.04);
+  --shadow-lift:  0 1px 0 rgba(20, 25, 40, 0.06), 0 10px 28px -10px rgba(20, 25, 40, 0.16);
+  --shadow-inset: inset 0 0 0 1px var(--line);
+
+  /* Tipografía */
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+/* Modo oscuro: mantenemos el toggle del store pero el rediseño es light-first.
+   Si el toggle queda encendido, damos una variante navy del paper-warm. */
+.dark {
+  --bg:           #0F1620;
+  --surface:      #161E2A;
+  --surface-2:    #1B2532;
+  --surface-3:    #232E3D;
+  --surface-ink:  #0B1421;
+  --ink:          #E8E4DA;
+  --ink-2:        #BFC4CC;
+  --muted:        #8A8F99;
+  --faded:        #6A6F78;
+  --on-ink:       #F5F2EB;
+  --line:         #2A3445;
+  --line-2:       #1F2837;
+  --line-strong:  #38445A;
+  --brand:        #4D7DB1;
+  --brand-hover:  #6695CB;
+  --brand-soft:   rgba(77, 125, 177, 0.12);
+  --brand-line:   rgba(77, 125, 177, 0.28);
+  --positive-bg:  #1A3025;
+  --positive-line:#2E4D3C;
+  --attention-bg: #38301B;
+  --attention-line:#5A4A28;
+  --negative-bg:  #3A2120;
+  --negative-line:#5A3232;
+
+  --bg-app:       #0F1620;
+  --bg-app-2:     #1B2532;
+  --bg-card:      #161E2A;
+  --bg-card-2:    #1B2532;
+  --bg-elevated:  #1B2532;
+  --text-primary: #E8E4DA;
+  --text-secondary:#BFC4CC;
+  --text-muted:   #8A8F99;
+  --text-faded:   #6A6F78;
+  --border-soft:  #2A3445;
+  --border-softer:#1F2837;
+  --scrollbar-thumb: #38445A;
+}
+
+* { box-sizing: border-box; }
+html, body, #root { min-height: 100%; margin: 0; padding: 0; }
+body {
+  font-family: var(--font-sans);
+  background: var(--bg);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: 'cv11', 'ss01';
+  font-variant-numeric: lining-nums;
+}
+
+@layer utilities {
+  /* "serif" en el rediseño = sans con letter-spacing tight; mantiene la clase
+     usada en muchos lugares sin cambiar la API.  */
+  .serif { font-family: var(--font-sans); letter-spacing: -0.01em; }
+  .mono  { font-family: var(--font-mono); }
+  .tabular { font-variant-numeric: tabular-nums lining-nums; }
+  .no-tap-highlight { -webkit-tap-highlight-color: transparent; }
+
+  .bg-app       { background-color: var(--bg); }
+  .bg-app-2     { background-color: var(--surface-2); }
+  .bg-card      { background-color: var(--surface); }
+  .bg-card-2    { background-color: var(--surface-2); }
+  .bg-elevated  { background-color: var(--surface); }
+  .text-primary { color: var(--ink); }
+  .text-secondary { color: var(--ink-2); }
+  .text-muted   { color: var(--muted); }
+  .text-faded   { color: var(--faded); }
+  .border-soft  { border-color: var(--line); }
+  .border-softer{ border-color: var(--line-2); }
+}
+
+.uppercase-meta {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.scroll-thin::-webkit-scrollbar { width: 8px; height: 8px; }
+.scroll-thin::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 99px; }
+.scroll-thin::-webkit-scrollbar-track { background: transparent; }
+
+/* === Animaciones === */
+@keyframes vc-slideIn { from { transform:translateX(-6px); opacity:0; } to { transform:translateX(0); opacity:1; } }
+@keyframes vc-fadeUp  { from { transform:translateY(8px); opacity:0; } to { transform:translateY(0); opacity:1; } }
+@keyframes vc-softIn  { from { transform:translateY(4px); opacity:0; } to { transform:translateY(0); opacity:1; } }
+@keyframes vc-drawBar { from { transform:scaleX(0); } to { transform:scaleX(1); } }
+@keyframes vc-pulseDot { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.85); } }
+@keyframes vc-spin    { to { transform: rotate(360deg); } }
+@keyframes vc-fadeOnly{ from { opacity: 0; } to { opacity: 1; } }
+@keyframes vc-modalIn { from { transform: scale(.98) translateY(4px); opacity:0; } to { transform: scale(1) translateY(0); opacity:1; } }
+@keyframes vc-rise    { from { transform: translateY(6px); opacity:0; } to { transform: translateY(0); opacity: 1; } }
+@keyframes vc-dash    { to { stroke-dashoffset: 0; } }
+
+.pulse-dot { animation: vc-pulseDot 2.2s ease-in-out infinite; }
+
+/* ============================================================
+   Botones — variantes que usan los componentes
+   ============================================================ */
+.vc-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  background: var(--ink);
+  color: var(--bg);
+  border: 1px solid var(--ink);
+  border-radius: var(--r);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-family: var(--font-sans);
+  cursor: pointer;
+  transition: background 120ms ease;
+  white-space: nowrap;
+}
+.vc-btn-primary:hover:not(:disabled) { background: #232936; }
+.vc-btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.vc-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  background: var(--surface);
+  color: var(--ink-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  font-size: 12.5px;
+  font-weight: 500;
+  font-family: var(--font-sans);
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+  white-space: nowrap;
+}
+.vc-btn-ghost:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+.vc-btn-ghost:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* ============================================================
+   Sync card del sidebar — reemplaza el botón gigante anterior
+   ============================================================ */
+.vc-sync-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: 10px 12px;
+  transition: border-color 120ms ease;
+}
+.vc-sync-card:hover { border-color: var(--line-strong); }
+
+.vc-sync-btn {
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 6px;
+  color: var(--ink-2);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background 120ms ease, color 120ms ease;
+}
+.vc-sync-btn:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); }
+.vc-sync-btn:disabled { opacity: 0.6; cursor: wait; }
+
+/* ============================================================
+   Inputs y selects — base
+   ============================================================ */
+.vc-input {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  font-size: 13px;
+  font-family: var(--font-sans);
+  outline: none;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+.vc-input:focus { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+.vc-input::placeholder { color: var(--faded); }
+
+/* ============================================================
+   ESTILOS DE IMPRESIÓN / EXPORTAR PDF
+   ============================================================ */
+@media print {
+  html.vc-print-mode {
+    background: white !important;
+    color: #161A22 !important;
+    font-size: 10pt !important;
+  }
+  html.vc-print-mode body { background: white !important; }
+
+  html.vc-print-mode aside,
+  html.vc-print-mode .modal-overlay,
+  html.vc-print-mode [role="dialog"],
+  html.vc-print-mode .vc-no-print,
+  html.vc-print-mode button,
+  html.vc-print-mode input[type="search"],
+  html.vc-print-mode select,
+  html.vc-print-mode .pulse-dot {
+    display: none !important;
+  }
+
+  html.vc-print-mode main {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+  }
+
+  html.vc-print-mode * {
+    animation: none !important;
+    transition: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+  }
+
+  html.vc-print-mode .text-primary,
+  html.vc-print-mode .text-secondary,
+  html.vc-print-mode .serif {
+    color: #161A22 !important;
+  }
+  html.vc-print-mode .text-muted,
+  html.vc-print-mode .text-faded { color: #525866 !important; }
+
+  html.vc-print-mode table {
+    page-break-inside: auto !important;
+    break-inside: auto !important;
+    border-collapse: collapse !important;
+    width: 100% !important;
+    font-size: 8.5pt !important;
+  }
+  html.vc-print-mode thead { display: table-header-group !important; }
+  html.vc-print-mode tr {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+  html.vc-print-mode th,
+  html.vc-print-mode td {
+    padding: 4px 6px !important;
+    border-bottom: 1px solid #D4CCBA !important;
+  }
+  html.vc-print-mode thead th {
+    background: #15324F !important;
+    color: white !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  html.vc-print-mode * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  html.vc-print-mode .grid { gap: 8px !important; }
+
+  html.vc-print-mode header,
+  html.vc-print-mode .page-header { display: none !important; }
+
+  html.vc-print-mode .vc-print-header {
+    display: flex !important;
+    align-items: center;
+    gap: 14px;
+    padding-bottom: 10pt;
+    margin-bottom: 14pt;
+    border-bottom: 2px solid #15324F;
+  }
+}
+
+.vc-print-header { display: none; }

@@ -1,0 +1,9 @@
+# Nunca commitear DBs en este directorio. Contienen credenciales y datos
+# financieros reales. El script empaquetar_con_datos.bat las copia aca
+# temporalmente y las borra al terminar, pero por si algo falla en el medio
+# las ignoramos siempre.
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3

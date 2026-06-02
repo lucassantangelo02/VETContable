@@ -1,0 +1,45 @@
+[package]
+name = "vetcobranzas"
+version = "0.1.0"
+description = "Sistema de gestión de cobranzas — Laboratorio Dorronsoro"
+authors = ["L. Santangelo"]
+edition = "2021"
+
+# Importante: cuando Tauri busca el binario, lo hace por este nombre.
+# La librería se compila con un sufijo "_lib" para no chocar con el binario en Windows.
+[lib]
+name = "vetcobranzas_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-shell = "2"
+tauri-plugin-sql = { version = "2", features = ["sqlite"] }
+# Plugin oficial de Tauri para bloquear instancias múltiples. Si el usuario hace
+# doble-clic rápido en el .exe, la segunda instancia detecta a la primera, le
+# pasa el foco a su ventana y se cierra sin abrir nada nuevo. Esto evita los
+# procesos zombie que dejaban la UI en blanco.
+tauri-plugin-single-instance = "2"
+# Updater: chequea GitHub releases, baja el instalador firmado y lo aplica.
+# `process` se usa para relanzar la app después de actualizar.
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Drive API: JWT firmado con RSA + cliente HTTP
+jsonwebtoken = "9"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+tokio = { version = "1", features = ["full"] }
+base64 = "0.22"
+thiserror = "1"
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
+
+# Optimizaciones del bundle final
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

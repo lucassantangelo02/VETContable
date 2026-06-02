@@ -1,0 +1,53 @@
+name: Release
+
+# Se dispara al subir un tag tipo v0.2.0. Compila la app en Windows, la firma
+# con la clave del updater y publica un release de GitHub con el instalador y
+# el archivo latest.json que la app usa para auto-actualizarse.
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache de Rust
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Instalar dependencias del frontend
+        run: npm ci
+
+      - name: Compilar, firmar y publicar release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Clave privada del updater (secreto del repo). Sin esto el instalador
+          # no se firma y la app rechaza la actualización.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # JSON de la service account de Drive (secreto del repo). Se embebe en
+          # el .exe en tiempo de compilación; NO está en el código fuente.
+          VC_DRIVE_SA_JSON: ${{ secrets.VC_DRIVE_SA_JSON }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: 'VetCobranzas ${{ github.ref_name }}'
+          releaseBody: 'Nueva versión de VetCobranzas. La app se actualiza sola desde Configuración → Avanzado.'
+          releaseDraft: false
+          prerelease: false
