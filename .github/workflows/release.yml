@@ -1,12 +1,15 @@
 name: Release
 
-# Se dispara al subir un tag tipo v0.2.0. Compila la app en Windows, la firma
-# con la clave del updater y publica un release de GitHub con el instalador y
-# el archivo latest.json que la app usa para auto-actualizarse.
+# Compilación en la nube (RESPALDO / opcional). El método normal es el script
+# local `sacar-version.ps1`, que es más rápido. Este workflow NO corre solo:
+# se dispara a mano desde la pestaña "Actions" → "Release" → "Run workflow",
+# poniendo el tag (ej: v0.2.2). Así no se gastan builds en la nube sin querer.
 on:
-  push:
-    tags:
-      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag de la versión a publicar (ej: v0.2.2)'
+        required: true
 
 permissions:
   contents: write
@@ -46,8 +49,8 @@ jobs:
           # el .exe en tiempo de compilación; NO está en el código fuente.
           VC_DRIVE_SA_JSON: ${{ secrets.VC_DRIVE_SA_JSON }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: 'VetCobranzas ${{ github.ref_name }}'
+          tagName: ${{ inputs.tag }}
+          releaseName: 'VETContable ${{ inputs.tag }}'
           releaseBody: 'Nueva versión de VetCobranzas. La app se actualiza sola desde Configuración → Avanzado.'
           releaseDraft: false
           prerelease: false
