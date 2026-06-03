@@ -1,0 +1,14 @@
+# Las migraciones SQL se embeben en el binario con include_str! y el plugin de
+# SQL les calcula un checksum. Ese checksum tiene que ser IDÉNTICO entre builds
+# (local y GitHub Actions); si Windows convierte los saltos de línea a CRLF, el
+# checksum cambia y la app aborta con "migration X was previously applied but
+# has been modified". Forzamos LF para que nunca cambie por plataforma.
+*.sql text eol=lf
+
+# Por las dudas, el resto del código fuente también consistente en LF.
+*.rs text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.json text eol=lf
+*.css text eol=lf
+*.html text eol=lf
