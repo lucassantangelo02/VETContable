@@ -15,11 +15,7 @@
 
 import { getDb } from './db';
 import { normalizarNombre } from './normalizar';
-import {
-  MOCK_MAESTRO,
-  MOCK_VETERINARIOS,
-  MOCK_FALTANTES,
-} from '../store/data';
+import { MOCK_MAESTRO } from '../store/data';
 
 const SEED_VERSION = 1;
 
@@ -110,38 +106,12 @@ async function seedInitialData(db: ReturnType<typeof getDb>) {
     if (found.length > 0) vetIds.set(norm, found[0].id);
   }
 
-  // Resumen consolidado (la fuente de verdad de los KPIs)
-  // PRIMARY KEY simple = veterinario_id, así que INSERT OR REPLACE para
-  // sobrescribir si ya existía un seed parcial.
-  for (const v of MOCK_VETERINARIOS) {
-    const norm = normalizarNombre(v.nombre);
-    const vetId = vetIds.get(norm);
-    if (!vetId) continue;
-    await db.execute(
-      `INSERT OR REPLACE INTO resumen
-       (veterinario_id, deuda_total, facturado, sin_factura, pagado, diferencia,
-        aging_al_dia, aging_m3, aging_m6, aging_m9, last_sync_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        vetId, v.deudaTotal, v.facturado, v.sinFactura, v.pagado, v.diferencia,
-        v.alDia, v.m3, v.m6, v.m9, Date.now(),
-      ]
-    );
-  }
-
-  // (Ya no insertamos desconocidos como mock — la sync con Drive los va a poblar
-  // de los archivos reales de cobranzas.)
-
-  // Faltantes (PK simple = veterinario_id)
-  for (const f of MOCK_FALTANTES) {
-    const norm = normalizarNombre(f.nombre);
-    const vetId = vetIds.get(norm);
-    if (!vetId) continue;
-    await db.execute(
-      "INSERT OR REPLACE INTO faltantes (veterinario_id, last_sync_at) VALUES (?, ?)",
-      [vetId, Date.now()]
-    );
-  }
+  // NO sembramos `resumen` (comprobantes/deuda/pagos) ni `faltantes` ni
+  // `desconocidos`: la data de fábrica trae SOLO el maestro de veterinarios
+  // (con su marca de moroso) y los viajantes. Todos los números de
+  // comprobantes y pagos arrancan en 0 y se llenan al sincronizar con Drive.
+  // `vetIds` queda disponible por si en el futuro se quiere sembrar algo más.
+  void vetIds;
 
   // Log inicial
   await db.execute(
