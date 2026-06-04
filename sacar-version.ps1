@@ -88,7 +88,11 @@ $latest = [ordered]@{
 $outDir = "release-out"
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 $latestPath = Join-Path $outDir "latest.json"
-$latest | ConvertTo-Json -Depth 5 | Set-Content -Path $latestPath -Encoding utf8
+$json = $latest | ConvertTo-Json -Depth 5
+# IMPORTANTE: escribir UTF-8 SIN BOM. `Set-Content -Encoding utf8` en
+# PowerShell 5.1 agrega un BOM al principio que rompe el parser de Tauri
+# ("Could not fetch a valid release JSON"). Usamos .NET para evitarlo.
+[System.IO.File]::WriteAllText($latestPath, $json, (New-Object System.Text.UTF8Encoding($false)))
 Copy-Item $exe.FullName (Join-Path $outDir $exe.Name) -Force
 Write-Host "==> Generado: $latestPath" -ForegroundColor Green
 
