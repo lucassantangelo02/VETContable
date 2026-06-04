@@ -13,10 +13,10 @@
 # =====================================================================
 
 param(
-  # Opcional: ruta al JSON de la service account de Drive. Solo hace falta
-  # si querés que ESTE instalador traiga Drive ya configurado (para PCs
-  # nuevas). Para actualizar PCs que ya tienen Drive cargado, no es necesario.
-  [string]$DriveJsonPath = "",
+  # Ruta al JSON de la service account de Drive. Si el archivo existe, se embebe
+  # en el instalador para que las PCs nuevas queden con Drive ya conectado.
+  # Dejá tu JSON una vez en esta ruta y listo (está fuera del repo).
+  [string]$DriveJsonPath = "C:\dev\_vc_signing\drive-sa.json",
   # Ruta a la clave privada de firma del updater.
   [string]$KeyPath = "C:\dev\_vc_signing\vetcobranzas.key",
   # Ruta al archivo con la contraseña de esa clave.
@@ -49,12 +49,12 @@ if (-not (Test-Path $KeyPath))  { throw "No encuentro la clave de firma en $KeyP
 if (-not (Test-Path $PassPath)) { throw "No encuentro la contraseña de la clave en $PassPath" }
 $env:TAURI_SIGNING_PRIVATE_KEY = (Get-Content $KeyPath -Raw).Trim()
 $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = (Get-Content $PassPath -Raw).Trim()
-if ($DriveJsonPath -ne "") {
-  if (-not (Test-Path $DriveJsonPath)) { throw "No encuentro el JSON de Drive en $DriveJsonPath" }
-  $env:VC_DRIVE_SA_JSON = Get-Content $DriveJsonPath -Raw
-  Write-Host "    (Drive embebido: si)" -ForegroundColor DarkGray
+if ($DriveJsonPath -ne "" -and (Test-Path $DriveJsonPath)) {
+  $env:VC_DRIVE_SA_JSON = (Get-Content $DriveJsonPath -Raw)
+  Write-Host "    (Drive embebido: SI - desde $DriveJsonPath)" -ForegroundColor DarkGray
 } else {
-  Write-Host "    (Drive embebido: no - ok para actualizar PCs que ya lo tienen)" -ForegroundColor DarkGray
+  Write-Host "    (Drive embebido: NO - no encontre $DriveJsonPath)" -ForegroundColor Yellow
+  Write-Host "    Para que las PCs nuevas queden con Drive conectado, dejá tu JSON ahi." -ForegroundColor Yellow
 }
 
 # 4. Compilar

@@ -107,7 +107,7 @@ const DEFAULT_MOROSOS = [
 
 const DEFAULTS = {
   labName: 'Laboratorio Dorronsoro',
-  userName: 'María',
+  userName: 'Martín',
   theme: 'light' as Theme,
   compact: true,
   notifications: true,
