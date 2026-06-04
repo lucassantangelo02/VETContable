@@ -760,6 +760,25 @@ export async function getFaltantes(): Promise<FaltanteRow[]> {
   `);
 }
 
+/* ───── Discrepancias de resumen ───── */
+
+export interface DiscrepanciaRow {
+  id: number;
+  veterinario: string;
+  calculado: number;
+  archivo: number;
+  diferencia: number;
+  archivo_nombre: string | null;
+}
+
+export async function getDiscrepancias(): Promise<DiscrepanciaRow[]> {
+  return getDb().select<DiscrepanciaRow>(
+    `SELECT id, veterinario, calculado, archivo, diferencia, archivo_nombre
+     FROM discrepancias
+     ORDER BY diferencia DESC`
+  );
+}
+
 /* ───── Snapshots / Historial ───── */
 
 export async function getAllSnapshots(): Promise<SnapshotRow[]> {
@@ -841,7 +860,7 @@ export async function getDuplicados(tipo?: 'resumen' | 'pago' | 'archivo'): Prom
  */
 export async function resetDatabase(): Promise<void> {
   const tables = [
-    'duplicados', 'archivos_procesados', 'pagos_manuales',
+    'duplicados', 'archivos_procesados', 'pagos_manuales', 'discrepancias',
     'faltantes', 'desconocidos', 'resumen', 'snapshots', 'snapshots_localidad', 'logs',
     'veterinarios', 'viajantes', 'config',
   ];

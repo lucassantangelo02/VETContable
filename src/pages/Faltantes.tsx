@@ -4,7 +4,7 @@ import { Icon } from '../components/Icon';
 import { useLiveData } from '../store/liveData';
 import { fmtAR } from '../lib/format';
 import { AgregarVeterinarioModal } from '../modals/AgregarVeterinario';
-import { addVeterinario, addViajante, DuplicadoRow } from '../lib/repository';
+import { addVeterinario, addViajante, DuplicadoRow, DiscrepanciaRow } from '../lib/repository';
 
 type Tone = 'negative' | 'attention' | 'brand';
 const TONES: Record<Tone, { color: string; bg: string; line: string }> = {
@@ -22,6 +22,7 @@ const TONES: Record<Tone, { color: string; bg: string; line: string }> = {
 export const Faltantes = () => {
   const desconocidos = useLiveData((s) => s.desconocidos);
   const faltantes = useLiveData((s) => s.faltantes);
+  const discrepancias = useLiveData((s) => s.discrepancias);
   const duplicadosResumen = useLiveData((s) => s.duplicadosResumen);
   const duplicadosPagos = useLiveData((s) => s.duplicadosPagos);
   const viajantesDb = useLiveData((s) => s.viajantes);
@@ -191,6 +192,55 @@ export const Faltantes = () => {
             <ScrollList empty={duplicadosPagos.length === 0} emptyMsg="Sin duplicados">
               {duplicadosPagos.map((d, i) => (
                 <DupRow key={d.id} d={d} i={i} count={duplicadosPagos.length} color="var(--brand)" />
+              ))}
+            </ScrollList>
+          </Section>
+
+          <Section
+            tone="attention"
+            icon="alert-triangle"
+            title="Discrepancias de resumen"
+            subtitle={`${discrepancias.length} cliente${discrepancias.length === 1 ? '' : 's'} donde el total calculado no coincide con el del archivo`}
+            count={discrepancias.length}
+          >
+            <ScrollList empty={discrepancias.length === 0} emptyMsg="Todos los resúmenes cuadran">
+              {discrepancias.map((d, i) => (
+                <li
+                  key={d.id}
+                  style={{
+                    padding: '11px 16px',
+                    borderBottom: i === discrepancias.length - 1 ? 'none' : '1px solid var(--line-2)',
+                    transition: 'background 100ms ease',
+                    animation: `vc-softIn .2s ${Math.min(i, 10) * 0.025}s cubic-bezier(0.16,1,0.3,1) both`,
+                  }}
+                  onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--surface-2)')}
+                  onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                >
+                  <div className="flex items-start" style={{ gap: 10 }}>
+                    <StatusDot color="var(--attention)" />
+                    <div className="flex-1 min-w-0">
+                      <div className="truncate" style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink)' }}>
+                        {d.veterinario}
+                      </div>
+                      <div className="tabular" style={{ fontSize: 10.5, color: 'var(--muted)', marginTop: 2 }}>
+                        Calculado <span style={{ color: 'var(--ink-2)', fontWeight: 600 }}>{fmtAR(d.calculado)}</span>
+                        {' · '}archivo <span style={{ color: 'var(--ink-2)', fontWeight: 600 }}>{fmtAR(d.archivo)}</span>
+                      </div>
+                    </div>
+                    <span
+                      className="tabular shrink-0"
+                      style={{
+                        padding: '2px 7px', borderRadius: 4,
+                        fontSize: 10.5, fontWeight: 700,
+                        background: 'var(--attention-bg)', color: 'var(--attention)',
+                        border: '1px solid var(--attention-line)',
+                      }}
+                      title="Diferencia entre lo calculado y el total del archivo"
+                    >
+                      {fmtAR(d.diferencia)}
+                    </span>
+                  </div>
+                </li>
               ))}
             </ScrollList>
           </Section>

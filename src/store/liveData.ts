@@ -14,6 +14,7 @@ import {
   getTotalesPorLocalidad, TotalesLocalidadRow,
   getLocalidadSnapshots, LocalidadSnapshotRow,
   getFaltantes, FaltanteRow,
+  getDiscrepancias, DiscrepanciaRow,
   getAgingTotal,
   getDuplicados, DuplicadoRow,
   getVetIdsConPagoManual,
@@ -35,6 +36,7 @@ interface LiveDataState {
   totalesLocalidad: TotalesLocalidadRow[];
   localidadSnapshots: LocalidadSnapshotRow[];
   faltantes: FaltanteRow[];
+  discrepancias: DiscrepanciaRow[];
   aging: AgingTotal;
   duplicadosResumen: DuplicadoRow[];
   duplicadosPagos: DuplicadoRow[];
@@ -63,6 +65,7 @@ export const useLiveData = create<LiveDataState>()((set) => ({
   totalesLocalidad: [],
   localidadSnapshots: [],
   faltantes: [],
+  discrepancias: [],
   aging: EMPTY_AGING,
   duplicadosResumen: [],
   duplicadosPagos: [],
@@ -73,7 +76,7 @@ export const useLiveData = create<LiveDataState>()((set) => ({
     try {
       const [
         kpis, veterinarios, viajantes, desconocidos,
-        totalesViajante, totalesLocalidad, localidadSnapshots, faltantes, aging,
+        totalesViajante, totalesLocalidad, localidadSnapshots, faltantes, discrepancias, aging,
         duplicadosResumen, duplicadosPagos, vetIdsConPagoManual,
       ] = await Promise.all([
         getKpis(),
@@ -84,6 +87,7 @@ export const useLiveData = create<LiveDataState>()((set) => ({
         getTotalesPorLocalidad(),
         getLocalidadSnapshots(),
         getFaltantes(),
+        getDiscrepancias(),
         getAgingTotal(),
         getDuplicados('resumen'),
         getDuplicados('pago'),
@@ -91,7 +95,7 @@ export const useLiveData = create<LiveDataState>()((set) => ({
       ]);
       set({
         kpis, veterinarios, viajantes, desconocidos,
-        totalesViajante, totalesLocalidad, localidadSnapshots, faltantes, aging,
+        totalesViajante, totalesLocalidad, localidadSnapshots, faltantes, discrepancias, aging,
         duplicadosResumen, duplicadosPagos, vetIdsConPagoManual,
         _loaded: true,
       });

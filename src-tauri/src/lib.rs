@@ -36,6 +36,12 @@ pub fn run() {
             kind: MigrationKind::Up,
             sql: include_str!("../migrations/005_pagos_manuales_archivado.sql"),
         },
+        Migration {
+            version: 6,
+            description: "discrepancias",
+            kind: MigrationKind::Up,
+            sql: include_str!("../migrations/006_discrepancias.sql"),
+        },
     ];
 
     tauri::Builder::default()

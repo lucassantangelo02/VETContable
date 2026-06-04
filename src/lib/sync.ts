@@ -693,6 +693,9 @@ async function procesarArchivosResumenes(
   const db = getDb();
   const hoy = new Date();
 
+  // Las discrepancias se recalculan en cada sync: limpiamos las anteriores.
+  await db.execute("DELETE FROM discrepancias");
+
   // 1. Cargar mapeo nombre_norm → { viajante, moroso, vetId }.
   //    Reemplaza a los `mapaViajeros`/`mapaEstados` del Apps Script.
   const maestro = await db.select<{
@@ -754,6 +757,13 @@ async function procesarArchivosResumenes(
           `Calculado $${totalGeneral.toFixed(2)} vs Archivo $${estado.totalArchivoCliente.toFixed(2)} ` +
           `| Diferencia: $${diff.toFixed(2)}`,
           'warn'
+        );
+        // Guardamos la discrepancia para mostrarla como tarjeta en Faltantes.
+        await db.execute(
+          `INSERT INTO discrepancias
+            (veterinario, nombre_norm, calculado, archivo, diferencia, archivo_nombre, detectado_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [estado.veteActual, nv, totalGeneral, estado.totalArchivoCliente, diff, currentFile, Date.now()]
         );
         result.discrepanciasDetectadas++;
       }
@@ -975,6 +985,30 @@ async function procesarArchivosResumenes(
   //    - pagado                                        → ya cargado por cobranzas
   //    - diferencia                                    → deuda_total - pagado
   await aplicarResumenesACalculados(filasPorVet, mapaMaestro);
+
+  // 7. Recalcular FALTANTES = veterinarios del maestro que NO aparecieron en
+  //    ningún archivo de resumen de esta sync. (La tabla `faltantes` se
+  //    reescribe entera; el sync es la única fuente, ya no hay datos de demo.)
+  const vetIdsConResumen = new Set<number>();
+  for (const norm of filasPorVet.keys()) {
+    const m = mapaMaestro.get(norm);
+    if (m) vetIdsConResumen.add(m.vetId);
+  }
+  await db.execute("DELETE FROM faltantes");
+  const todosLosVets = await db.select<{ id: number }>("SELECT id FROM veterinarios");
+  const ahora = Date.now();
+  for (const v of todosLosVets) {
+    if (!vetIdsConResumen.has(v.id)) {
+      await db.execute(
+        "INSERT OR REPLACE INTO faltantes (veterinario_id, last_sync_at) VALUES (?, ?)",
+        [v.id, ahora]
+      );
+    }
+  }
+  await logEvent('procesarResumenes',
+    `Faltantes (sin resumen): ${todosLosVets.length - vetIdsConResumen.size} de ${todosLosVets.length} veterinarios`,
+    'info'
+  );
 }
 
 /**
