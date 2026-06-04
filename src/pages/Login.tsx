@@ -15,7 +15,7 @@
  * Credenciales por defecto: vetcontable / 0320 (cambiables en `lib/auth.ts`).
  */
 
-import { useState, FormEvent } from 'react';
+import { useState, useRef, FormEvent } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useSession } from '../store/session';
 import { validateCredentials } from '../lib/auth';
@@ -111,6 +111,7 @@ const LoginForm = ({ onSuccess }: LoginFormProps) => {
   const [show, setShow] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const pwdRef = useRef<HTMLInputElement>(null);
 
   const login = useSession((s) => s.login);
 
@@ -191,9 +192,17 @@ const LoginForm = ({ onSuccess }: LoginFormProps) => {
               type="text"
               value={user}
               onChange={(e) => setUser(e.target.value)}
+              onKeyDown={(e) => {
+                // Enter en usuario: no envía el form, salta a contraseña.
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  pwdRef.current?.focus();
+                }
+              }}
               placeholder="Ingrese su usuario"
               autoComplete="username"
               aria-label="Usuario"
+              autoFocus
               style={inputResetStyle}
             />
           </FieldBox>
@@ -203,6 +212,7 @@ const LoginForm = ({ onSuccess }: LoginFormProps) => {
           <FieldBox>
             <Icon name="lock" size={15} style={{ color: 'var(--muted)', marginRight: 8, flexShrink: 0 }} />
             <input
+              ref={pwdRef}
               type={show ? 'text' : 'password'}
               value={pwd}
               onChange={(e) => setPwd(e.target.value)}

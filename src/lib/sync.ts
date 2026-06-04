@@ -325,6 +325,40 @@ async function hayArchivosNuevosOModificados(files: DriveFile[]): Promise<boolea
 
 /* ───── Procesamiento de archivos de cobranzas ───── */
 
+/**
+ * Busca la fila de encabezado del archivo de cobranzas y devuelve los índices
+ * de las columnas que nos importan: ORIGEN (donde dice "VENTA"), RAZON SOCIAL
+ * (nombre del vet) e IMPORTE PAGO (el monto).
+ *
+ * Se hace por nombre de columna —no por posición fija— porque los exports del
+ * sistema contable cambian el layout entre versiones (a veces "VENTA" cae en
+ * la primera columna, a veces en la segunda). Antes el parser asumía posiciones
+ * fijas y, cuando el layout cambiaba, descartaba TODAS las filas → pagos en 0.
+ *
+ * Devuelve null si no encuentra un encabezado reconocible (ahí el llamador usa
+ * el layout viejo como fallback).
+ */
+function detectarColumnasCobranza(
+  filas: unknown[][]
+): { origen: number; nombre: number; importe: number } | null {
+  // El encabezado suele estar en las primeras ~15 filas.
+  const limite = Math.min(filas.length, 15);
+  for (let i = 0; i < limite; i++) {
+    const row = filas[i];
+    if (!row) continue;
+    const upper = row.map((c) => String(c ?? '').trim().toUpperCase());
+    const origen = upper.indexOf('ORIGEN');
+    if (origen === -1) continue;
+    let nombre = upper.indexOf('RAZON SOCIAL');
+    if (nombre === -1) nombre = upper.findIndex((c) => c.includes('RAZON'));
+    const importe = upper.findIndex((c) => c.includes('IMPORTE'));
+    if (nombre !== -1 && importe !== -1) {
+      return { origen, nombre, importe };
+    }
+  }
+  return null;
+}
+
 async function procesarArchivosCobranzas(
   creds: string,
   files: DriveFile[],
@@ -356,20 +390,34 @@ async function procesarArchivosCobranzas(
     try {
       const filas = item.filas;
 
+      // Detectar en qué columnas están ORIGEN / RAZON SOCIAL / IMPORTE PAGO
+      // leyendo el encabezado del archivo. Los exports del sistema contable
+      // cambian el layout (a veces VENTA va en la col 0, a veces en la 1), así
+      // que NO podemos depender de posiciones fijas. Si no se encuentra el
+      // encabezado, caemos al layout viejo.
+      const cols = detectarColumnasCobranza(filas);
+
       // Acumular pagos por vet, registrando en qué archivo aparecen
       let pagosArchivo = 0;
       const vistosEnEsteArchivo = new Set<string>();
       for (const row of filas) {
         if (!row || row.length === 0) continue;
-        const col1 = String(row[1] || '').trim().toUpperCase();
-        if (col1 !== 'VENTA') continue;
 
-        const nombre = String(row[5] || '').trim();
+        let nombre: string;
+        let monto: number;
+        if (cols) {
+          if (String(row[cols.origen] ?? '').trim().toUpperCase() !== 'VENTA') continue;
+          nombre = String(row[cols.nombre] ?? '').trim();
+          monto = limpiarMonto(row[cols.importe]);
+        } else {
+          // Layout viejo (sin encabezado reconocible)
+          if (String(row[1] ?? '').trim().toUpperCase() !== 'VENTA') continue;
+          nombre = String(row[5] ?? '').trim();
+          monto = limpiarMonto(row[15]);
+          if (monto === 0) monto = limpiarMonto(row[14]);
+          if (monto === 0) monto = limpiarMonto(row[16]);
+        }
         if (!nombre) continue;
-
-        let monto = limpiarMonto(row[15]);
-        if (monto === 0) monto = limpiarMonto(row[14]);
-        if (monto === 0) monto = limpiarMonto(row[16]);
         if (monto === 0) continue;
 
         const norm = normalizarNombre(nombre);
