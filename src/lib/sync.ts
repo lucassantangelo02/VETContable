@@ -159,6 +159,9 @@ export async function syncFromDrive(): Promise<SyncResult> {
       day: '2-digit', month: '2-digit', year: 'numeric',
       hour: '2-digit', minute: '2-digit', second: '2-digit',
     });
+    // Limpiamos los logs viejos: cada sync deja sólo sus propios mensajes, así
+    // la tabla de logs no se llena con el tiempo.
+    await getDb().execute("DELETE FROM logs");
     await logEvent('syncFromDrive', `═══════ SYNC INICIADA · ${ts} ═══════`, 'info');
 
     // 2. Listar archivos en paralelo

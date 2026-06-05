@@ -19,7 +19,7 @@ import {
   getDuplicados, DuplicadoRow,
   getVetIdsConPagoManual,
 } from '../lib/repository';
-import { getAnalisisTotalPorMes, AnalisisTotalMes } from '../lib/analisis';
+import { AnalisisTotalMes } from '../lib/analisis';
 
 interface AgingTotal {
   alDia: number;
@@ -78,10 +78,12 @@ export const useLiveData = create<LiveDataState>()((set) => ({
 
   refresh: async () => {
     try {
+      // Nota: la lectura de análisis de SistemaVET (getAnalisisTotalPorMes) está
+      // desactivada por ahora — la página Producción está oculta.
       const [
         kpis, veterinarios, viajantes, desconocidos,
         totalesViajante, totalesLocalidad, localidadSnapshots, faltantes, discrepancias, aging,
-        duplicadosResumen, duplicadosPagos, vetIdsConPagoManual, analisisPorMes,
+        duplicadosResumen, duplicadosPagos, vetIdsConPagoManual,
       ] = await Promise.all([
         getKpis(),
         getAllVeterinarios(),
@@ -96,8 +98,8 @@ export const useLiveData = create<LiveDataState>()((set) => ({
         getDuplicados('resumen'),
         getDuplicados('pago'),
         getVetIdsConPagoManual(),
-        getAnalisisTotalPorMes(),
       ]);
+      const analisisPorMes: AnalisisTotalMes[] = [];
       set({
         kpis, veterinarios, viajantes, desconocidos,
         totalesViajante, totalesLocalidad, localidadSnapshots, faltantes, discrepancias, aging,

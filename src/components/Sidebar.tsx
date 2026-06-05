@@ -29,7 +29,6 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { id: 'inicio',       label: 'Inicio',               icon: 'house',          path: '/' },
       { id: 'dashboard',    label: 'Dashboard',            icon: 'gauge',          path: '/dashboard' },
-      { id: 'produccion',   label: 'Producción',           icon: 'trending-up',    path: '/produccion' },
       { id: 'resumen',      label: 'Resumen',              icon: 'clipboard-list', path: '/resumen' },
       { id: 'totales',      label: 'Totales por viajante', icon: 'route',          path: '/totales' },
     ],
@@ -131,12 +130,7 @@ export const Sidebar = ({ onOpenConfig, onOpenHistorial }: SidebarProps) => {
       setLastResult({ ok: result.ok, msg: summary });
 
       if (result.ok) {
-        // Refrescamos la copia de la base de SistemaVET para que el volumen de
-        // análisis quede actualizado junto con el resto.
-        try {
-          const { refreshAnalisisCache } = await import('../lib/analisis');
-          await refreshAnalisisCache();
-        } catch { /* SistemaVET ausente */ }
+        // (Integración con SistemaVET desactivada por ahora.)
         await refreshLiveData();
       }
     } catch (e: unknown) {
