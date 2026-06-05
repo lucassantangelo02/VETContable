@@ -3,8 +3,7 @@ import { PageHeader } from '../components/PageHeader';
 import { Icon } from '../components/Icon';
 import { PrintHeader } from '../components/PrintHeader';
 import { useLiveData } from '../store/liveData';
-import { TotalesLocalidadRow, LocalidadSnapshotRow } from '../lib/repository';
-import { MES_CORTOS } from '../store/historial';
+import { TotalesLocalidadRow } from '../lib/repository';
 import { fmtAR, fmtPct, useCountUp } from '../lib/format';
 import { printPdf } from '../lib/print';
 
@@ -20,7 +19,6 @@ export const Dashboard = () => {
   const aging = useLiveData((s) => s.aging);
   const totalesViajante = useLiveData((s) => s.totalesViajante);
   const totalesLocalidad = useLiveData((s) => s.totalesLocalidad);
-  const localidadSnapshots = useLiveData((s) => s.localidadSnapshots);
   const veterinarios = useLiveData((s) => s.veterinarios);
 
   const eff = kpis.efectividad * 100;
@@ -150,17 +148,12 @@ export const Dashboard = () => {
             </Card>
           </div>
 
-          {/* Análisis por localidad: ¿conviene seguir mandando análisis acá?
-              Lo importante es la TENDENCIA del volumen facturado mes a mes:
-              si cae, puede ser que entró un competidor en esa zona. */}
-          <Card
-            title="Evolución por localidad"
-            eyebrow="¿Está cayendo la producción en alguna zona?"
-          >
+          {/* Deuda por localidad: saldo agrupado por zona. */}
+          <Card title="Deuda por localidad" eyebrow="Saldo por zona">
             {totalesLocalidad.length === 0 ? (
-              <Empty msg="Completá la localidad de los veterinarios (en Datos → Veterinarios) para ver este análisis." />
+              <Empty msg="Completá la localidad de los veterinarios (en Datos → Veterinarios) para ver el desglose por zona." />
             ) : (
-              <LocalidadAnalisis actuales={totalesLocalidad} historia={localidadSnapshots} />
+              <DeudaPorLocalidad filas={totalesLocalidad} />
             )}
           </Card>
 
@@ -386,159 +379,37 @@ const AgingRow = ({ label, value, max, color }: { label: string; value: number; 
   </div>
 );
 
-/**
- * Análisis por localidad enfocado en la TENDENCIA del volumen facturado.
- *
- * La pregunta real ("¿conviene seguir mandando análisis a esta localidad?") no
- * se responde con la foto actual: una localidad puede tener poca deuda porque
- * paga bien, o porque cayó la producción (p. ej. entró un competidor). Lo que
- * importa es si el volumen facturado VIENE BAJANDO mes a mes.
- *
- * Con ≥2 meses de snapshots guardados (desde Historial) mostramos, por
- * localidad, un mini-gráfico del volumen y la variación entre el primer y el
- * último mes capturado, ordenando las caídas más fuertes arriba. Con menos
- * datos, mostramos el volumen actual y un aviso de que hay que ir guardando
- * snapshots para ver la tendencia.
- */
-const LocalidadAnalisis = ({
-  actuales, historia,
-}: { actuales: TotalesLocalidadRow[]; historia: LocalidadSnapshotRow[] }) => {
-  // Agrupar el histórico por localidad, ordenado cronológicamente.
-  const series = useMemo(() => {
-    const byLoc = new Map<string, Array<{ ym: number; label: string; vol: number }>>();
-    for (const s of historia) {
-      const arr = byLoc.get(s.localidad) ?? [];
-      arr.push({ ym: s.year * 12 + s.month, label: `${MES_CORTOS[s.month - 1]} ${String(s.year).slice(2)}`, vol: s.deuda_total });
-      byLoc.set(s.localidad, arr);
-    }
-    for (const arr of byLoc.values()) arr.sort((a, b) => a.ym - b.ym);
-    return byLoc;
-  }, [historia]);
-
-  const mesesDistintos = useMemo(
-    () => new Set(historia.map((s) => s.year * 12 + s.month)).size,
-    [historia]
-  );
-
-  // Modo tendencia: necesitamos al menos 2 meses capturados.
-  if (mesesDistintos >= 2) {
-    const filas = Array.from(series.entries())
-      .map(([localidad, pts]) => {
-        const first = pts[0].vol;
-        const last = pts[pts.length - 1].vol;
-        const delta = first > 0 ? ((last - first) / first) * 100 : 0;
-        return { localidad, pts, last, delta };
-      })
-      .filter((f) => f.pts.length >= 2)
-      .sort((a, b) => a.delta - b.delta) // caídas más fuertes primero
-      .slice(0, 12);
-
-    return (
-      <div style={{ padding: '12px 18px 16px' }}>
-        <div className="flex items-center" style={{ gap: 14, padding: '0 0 8px' }}>
-          <span className="uppercase-meta" style={{ width: 150 }}>Localidad</span>
-          <span className="flex-1 uppercase-meta">Volumen facturado (tendencia)</span>
-          <span className="uppercase-meta" style={{ width: 110, textAlign: 'right' }}>Último mes</span>
-          <span className="uppercase-meta" style={{ width: 72, textAlign: 'right' }}>Variación</span>
-        </div>
-
-        {filas.map((f) => {
-          const baja = f.delta < -0.05;
-          const sube = f.delta > 0.05;
-          const color = baja ? 'var(--negative)' : sube ? 'var(--positive)' : 'var(--muted)';
-          const bg = baja ? 'var(--negative-bg)' : sube ? 'var(--positive-bg)' : 'var(--surface-3)';
-          const line = baja ? 'var(--negative-line)' : sube ? 'var(--positive-line)' : 'var(--line)';
-          return (
-            <div key={f.localidad} className="flex items-center" style={{ gap: 14, padding: '7px 0' }}>
-              <span
-                className="truncate"
-                style={{ width: 150, fontSize: 12.5, color: 'var(--ink)', fontWeight: 500 }}
-                title={f.localidad}
-              >
-                {f.localidad}
-              </span>
-              <span className="flex-1 min-w-0">
-                <Sparkline points={f.pts.map((p) => p.vol)} color={color} />
-              </span>
-              <span className="tabular" style={{ width: 110, textAlign: 'right', fontSize: 12.5, color: 'var(--ink-2)', fontWeight: 500 }}>
-                {fmtAR(f.last)}
-              </span>
-              <span className="tabular" style={{ width: 72, textAlign: 'right', display: 'inline-flex', justifyContent: 'flex-end' }}>
-                <span
-                  className="inline-flex items-center"
-                  style={{ gap: 3, background: bg, color, border: `1px solid ${line}`, padding: '2px 6px', borderRadius: 4, fontSize: 10.5, fontWeight: 600, lineHeight: 1.2 }}
-                >
-                  <Icon name={baja ? 'trending-down' : sube ? 'trending-up' : 'minus'} size={10} strokeWidth={2.2} />
-                  {f.delta > 0 ? '+' : ''}{f.delta.toFixed(0)}%
-                </span>
-              </span>
-            </div>
-          );
-        })}
-
-        <div style={{ marginTop: 10, fontSize: 11, color: 'var(--muted)', lineHeight: 1.45 }}>
-          <span style={{ color: 'var(--negative)', fontWeight: 600 }}>↓ en rojo</span>: el volumen facturado bajó respecto al primer mes guardado — posible caída de producción (competencia, menos pedidos). Comparado entre el primer y el último snapshot mensual.
-        </div>
-      </div>
-    );
-  }
-
-  // Modo "sin tendencia todavía": volumen actual + aviso para empezar a guardar.
-  const top = [...actuales].sort((a, b) => b.deuda - a.deuda).slice(0, 12);
-  const maxVol = top[0]?.deuda || 1;
+const DeudaPorLocalidad = ({ filas }: { filas: TotalesLocalidadRow[] }) => {
+  const orden = [...filas].sort((a, b) => b.deuda - a.deuda);
+  const max = orden[0]?.deuda || 1;
+  const totalVets = orden.reduce((s, l) => s + l.vets, 0);
+  const totalDeuda = orden.reduce((s, l) => s + l.deuda, 0);
   return (
-    <div style={{ padding: '12px 18px 16px' }}>
-      <div
-        style={{
-          marginBottom: 12, padding: '8px 10px',
-          background: 'var(--attention-bg)', color: 'var(--attention)',
-          border: '1px solid var(--attention-line)', borderRadius: 6,
-          fontSize: 11.5, fontWeight: 500, lineHeight: 1.45,
-        }}
-      >
-        Para ver la <strong>tendencia</strong> (y detectar caídas de producción) guardá el snapshot mensual desde <strong>Historial → Cargar mes</strong> durante un par de meses. Por ahora se muestra el volumen facturado actual.
+    <div style={{ padding: "12px 18px 16px" }}>
+      <div className="flex items-center" style={{ gap: 14, padding: "0 0 8px" }}>
+        <span className="uppercase-meta flex-1">Localidad · {totalVets} vets</span>
+        <span className="uppercase-meta" style={{ width: 130, textAlign: "right" }}>Deuda</span>
       </div>
-      {top.map((l) => (
-        <div key={l.localidad} className="flex items-center" style={{ gap: 14, padding: '7px 0' }}>
-          <span
-            className="truncate"
-            style={{ width: 160, fontSize: 12.5, color: 'var(--ink)', fontWeight: 500 }}
-            title={`${l.localidad} · ${l.vets} veterinario${l.vets === 1 ? '' : 's'}`}
-          >
-            {l.localidad}
-            <span style={{ color: 'var(--faded)', fontWeight: 400 }}> · {l.vets}</span>
-          </span>
-          <span className="flex-1 min-w-0">
-            <Bar value={l.deuda} max={maxVol} color="var(--ink)" height={8} bg="var(--surface-2)" />
-          </span>
-          <span className="tabular" style={{ width: 130, textAlign: 'right', fontSize: 12.5, color: 'var(--ink)', fontWeight: 600 }}>
-            {fmtAR(l.deuda)}
-          </span>
-        </div>
-      ))}
+      <div className="scroll-thin" style={{ maxHeight: 420, overflowY: "auto" }}>
+        {orden.map((l) => (
+          <div key={l.localidad} className="flex items-center" style={{ gap: 14, padding: "7px 0" }}>
+            <span className="truncate" style={{ width: 150, fontSize: 12.5, color: "var(--ink)", fontWeight: 500 }} title={l.localidad + " · " + l.vets + " vet"}>
+              {l.localidad}<span style={{ color: "var(--faded)", fontWeight: 400 }}> · {l.vets}</span>
+            </span>
+            <span className="flex-1 min-w-0">
+              <Bar value={l.deuda} max={max} color="var(--ink)" height={8} bg="var(--surface-2)" />
+            </span>
+            <span className="tabular" style={{ width: 130, textAlign: "right", fontSize: 12.5, color: "var(--ink)", fontWeight: 600 }}>
+              {fmtAR(l.deuda)}
+            </span>
+          </div>
+        ))}
+      </div>
+      <div className="flex items-center" style={{ gap: 14, padding: "10px 0 0", marginTop: 6, borderTop: "1px solid var(--line-2)" }}>
+        <span className="flex-1" style={{ fontSize: 12, fontWeight: 700, color: "var(--ink)" }}>Total</span>
+        <span className="tabular" style={{ width: 130, textAlign: "right", fontSize: 13, fontWeight: 700, color: "var(--ink)" }}>{fmtAR(totalDeuda)}</span>
+      </div>
     </div>
-  );
-};
-
-/** Mini-gráfico de línea (sparkline) sin dependencias. */
-const Sparkline = ({ points, color }: { points: number[]; color: string }) => {
-  const W = 160, H = 28, pad = 3;
-  if (points.length < 2) return <div style={{ height: H }} />;
-  const min = Math.min(...points);
-  const max = Math.max(...points);
-  const range = max - min || 1;
-  const coords = points.map((v, i) => {
-    const x = pad + (i / (points.length - 1)) * (W - 2 * pad);
-    const y = pad + (1 - (v - min) / range) * (H - 2 * pad);
-    return { x, y };
-  });
-  const d = `M ${coords.map((c) => `${c.x.toFixed(1)} ${c.y.toFixed(1)}`).join(' L ')}`;
-  const last = coords[coords.length - 1];
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ width: '100%', height: H, display: 'block' }}>
-      <path d={d} fill="none" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx={last.x} cy={last.y} r="2.4" fill={color} />
-    </svg>
   );
 };
 

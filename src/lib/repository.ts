@@ -537,7 +537,7 @@ export async function getTotalesPorLocalidad(): Promise<TotalesLocalidadRow[]> {
   return getDb().select<TotalesLocalidadRow>(`
     SELECT
       v.localidad AS localidad,
-      COUNT(DISTINCT CASE WHEN (r.deuda_total <> 0 OR r.pagado <> 0) THEN v.id END) AS vets,
+      COUNT(DISTINCT CASE WHEN (r.deuda_total <> 0 OR r.facturado <> 0 OR r.sin_factura <> 0) THEN v.id END) AS vets,
       COALESCE(SUM(r.facturado), 0)   AS facturado,
       COALESCE(SUM(r.deuda_total), 0) AS deuda,
       COALESCE(SUM(r.pagado), 0)      AS pagado,
@@ -830,6 +830,39 @@ export async function getFacturacionMensual(): Promise<FacturacionMensualRow[]> 
   return getDb().select<FacturacionMensualRow>(
     "SELECT veterinario_id, anio, mes, facturado FROM facturacion_mensual ORDER BY anio, mes"
   );
+}
+
+/** Cuántos meses distintos de facturación hay guardados. */
+export async function getMesesFacturadosGuardados(): Promise<number> {
+  const rows = await getDb().select<{ n: number }>(
+    "SELECT COUNT(DISTINCT anio * 100 + mes) AS n FROM facturacion_mensual"
+  );
+  return rows[0]?.n || 0;
+}
+
+/**
+ * Guarda (snapshot) la facturación de un mes por veterinario. Reemplaza lo que
+ * hubiera de ese mes. `rows` viene de `procesarFacturadoPeriodo`.
+ */
+export async function guardarFacturacionMensual(
+  anio: number,
+  mes: number,
+  rows: Array<{ veterinarioId: number; facturado: number }>
+): Promise<number> {
+  const db = getDb();
+  await db.execute("DELETE FROM facturacion_mensual WHERE anio = ? AND mes = ?", [anio, mes]);
+  const now = Date.now();
+  let n = 0;
+  for (const r of rows) {
+    if (!r.facturado) continue;
+    await db.execute(
+      "INSERT OR REPLACE INTO facturacion_mensual (veterinario_id, anio, mes, facturado, updated_at) VALUES (?, ?, ?, ?, ?)",
+      [r.veterinarioId, anio, mes, r.facturado, now]
+    );
+    n++;
+  }
+  await logEvent('guardarFacturacion', `Snapshot de facturación ${mes}/${anio}: ${n} veterinarios`, 'info');
+  return n;
 }
 
 /* ───── Snapshots / Historial ───── */

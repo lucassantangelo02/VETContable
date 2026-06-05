@@ -701,21 +701,6 @@ async function procesarArchivosResumenes(
   // Las discrepancias se recalculan en cada sync: limpiamos las anteriores.
   await db.execute("DELETE FROM discrepancias");
 
-  // Facturación por (veterinario, año-mes): suma de movimientos (FC+DI+ND−NC)
-  // por la FECHA REAL del movimiento. Sirve para el cruce con cantidad de
-  // análisis. Se acumula entre syncs (no se borra) para guardar la historia.
-  const facturadoPorVetMes = new Map<string, Map<string, number>>(); // vetNorm → ('YYYY-M' → monto)
-  const addFacturado = (vetName: string, fechaStr: string, monto: number) => {
-    if (!vetName || !monto) return;
-    const f = parsearFechaArg(fechaStr);
-    if (!f) return;
-    const vetNorm = normalizarNombre(vetName);
-    const ym = `${f.getFullYear()}-${f.getMonth() + 1}`;
-    let mm = facturadoPorVetMes.get(vetNorm);
-    if (!mm) { mm = new Map(); facturadoPorVetMes.set(vetNorm, mm); }
-    mm.set(ym, (mm.get(ym) || 0) + monto);
-  };
-
   // 1. Cargar mapeo nombre_norm → { viajante, moroso, vetId }.
   //    Reemplaza a los `mapaViajeros`/`mapaEstados` del Apps Script.
   const maestro = await db.select<{
@@ -948,8 +933,6 @@ async function procesarArchivosResumenes(
           if (esDI || esND) estado.totalDI += monto;
 
           const fechaStr = (col[1] || '').toString().trim();
-          // Facturación del mes real del movimiento (ignoramos el sentinela -0.01).
-          if (monto > 0) addFacturado(estado.veteActual, fechaStr, monto);
           const tramo = calcularTramoAging(fechaStr, hoy);
           if      (tramo === 0) estado.aging0 += monto;
           else if (tramo === 1) estado.aging3 += monto;
@@ -960,12 +943,6 @@ async function procesarArchivosResumenes(
           let montoNC = limpiarMonto(col[9]);
           if (montoNC === 0) montoNC = limpiarMonto(col[8]);
           estado.totalNC += montoNC;
-          // Sólo las notas de crédito (NC) reducen la facturación; REC/CI son
-          // pagos/cobranzas, no afectan lo facturado.
-          if (esNC && montoNC > 0) {
-            const fechaNC = (col[1] || '').toString().trim();
-            addFacturado(estado.veteActual, fechaNC, -montoNC);
-          }
         }
       }
 
@@ -1018,27 +995,6 @@ async function procesarArchivosResumenes(
   //    desde lo persistido en `resumen`, así el mismo cálculo sirve también
   //    cuando la sync no baja archivos nuevos (atajo "sin cambios").
   await recomputarFaltantes();
-
-  // 8. Guardar la facturación mensual por veterinario (FC+DI+ND−NC por fecha
-  //    real). NO se borra la tabla: se acumula la historia mes a mes. Sólo se
-  //    escriben los (vet, año-mes) presentes en los resúmenes de esta sync.
-  let mesesFacturados = 0;
-  for (const [vetNorm, mesMap] of facturadoPorVetMes) {
-    const m = mapaMaestro.get(vetNorm);
-    if (!m) continue;
-    for (const [ym, monto] of mesMap) {
-      if (monto <= 0) continue;
-      const [anio, mes] = ym.split('-').map((x) => parseInt(x, 10));
-      await db.execute(
-        "INSERT OR REPLACE INTO facturacion_mensual (veterinario_id, anio, mes, facturado, updated_at) VALUES (?, ?, ?, ?, ?)",
-        [m.vetId, anio, mes, Math.round(monto * 100) / 100, Date.now()]
-      );
-      mesesFacturados++;
-    }
-  }
-  if (mesesFacturados > 0) {
-    await logEvent('procesarResumenes', `Facturación mensual actualizada: ${mesesFacturados} registros (vet × mes)`, 'info');
-  }
 }
 
 /**
@@ -1098,4 +1054,124 @@ async function aplicarResumenesACalculados(
       'warn'
     );
   }
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   FACTURADO POR PERÍODO (filtro de fechas, on-demand)
+   ─────────────────────────────────────────────────────────────────
+   Lee TODOS los resúmenes de cuenta de Drive y suma los movimientos
+   (FC + DI + ND − NC) cuya FECHA real cae en el rango [desde, hasta],
+   agrupando por veterinario. Sirve para capturar "lo facturado del mes"
+   sin importar el aging (las facturas son mensuales y el resumen trae
+   todos los movimientos del mes). REC/CI (pagos) NO cuentan.
+   ═══════════════════════════════════════════════════════════════════ */
+
+export interface FacturadoVetRow {
+  veterinarioId: number;
+  nombre: string;
+  localidad: string | null;
+  viajante: string | null;
+  facturado: number;
+}
+
+export interface FacturadoPeriodoResult {
+  ok: boolean;
+  total: number;
+  porVet: FacturadoVetRow[];
+  sinMaestro: number;     // facturado de vets que no están en el maestro
+  archivos: number;
+  errores: string[];
+}
+
+export async function procesarFacturadoPeriodo(desde: string, hasta: string): Promise<FacturadoPeriodoResult> {
+  const errores: string[] = [];
+  const result: FacturadoPeriodoResult = { ok: false, total: 0, porVet: [], sinMaestro: 0, archivos: 0, errores };
+
+  const dDesde = parsearFechaArg(desde);
+  const dHasta = parsearFechaArg(hasta);
+  if (!dDesde || !dHasta) { errores.push('Fechas inválidas.'); return result; }
+  const tDesde = dDesde.getTime();
+  const tHasta = dHasta.getTime() + (24 * 60 * 60 * 1000 - 1); // incluir todo el día "hasta"
+
+  const creds = await getDriveCredentialsJson();
+  if (!creds) { errores.push('No hay credenciales de Drive configuradas.'); return result; }
+  const cfg = useConfig.getState();
+  if (!cfg.driveFolderResumenes) { errores.push('Falta la carpeta de resúmenes en Configuración.'); return result; }
+
+  const files = await listFolder(creds, cfg.driveFolderResumenes).catch((e) => {
+    errores.push(`Listando resúmenes: ${e.message || e}`);
+    return [] as DriveFile[];
+  });
+  result.archivos = files.length;
+  if (files.length === 0) { if (errores.length === 0) errores.push('No hay resúmenes en Drive.'); return result; }
+
+  const parseados = await descargarYParsear(creds, files);
+
+  const porVetNorm = new Map<string, { nombre: string; monto: number }>();
+  for (const item of parseados) {
+    if (item.error || !item.filas) {
+      errores.push(`Procesando ${item.f.name}: ${item.error || 'no se pudo leer'}`);
+      continue;
+    }
+    let veteActual = '';
+    for (const col of item.filas) {
+      if (!col || col.length === 0) continue;
+      const rowStr = col.map((c) => (c ?? '').toString()).join(';').toUpperCase();
+      if (rowStr.includes('CLIENTE:') && !rowStr.includes('TOTAL GENERAL')) {
+        const raw = (col[3] || col[2] || col[1] || '').toString().toUpperCase();
+        veteActual = raw.replace('CLIENTE:', '').replace(/;/g, '').trim();
+        continue;
+      }
+      const txtCol1 = (col[1] || '').toString().toUpperCase();
+      const txtCol2 = (col[2] || '').toString().toUpperCase();
+      const esFC = !!(txtCol1.match(/^FC[\s\-]/) || txtCol2.match(/^FC[\s\-]/));
+      const esDI = !!(txtCol1.match(/^DI[\s\-]/) || txtCol2.match(/^DI[\s\-]/));
+      const esND = !!(txtCol1.match(/^ND[\s\-]/) || txtCol2.match(/^ND[\s\-]/));
+      const esNC = !!(txtCol1.match(/^NC[\s\-]/) || txtCol2.match(/^NC[\s\-]/));
+      if (!esFC && !esDI && !esND && !esNC) continue;
+
+      const fecha = parsearFechaArg((col[1] || '').toString().trim());
+      if (!fecha) continue;
+      const t = fecha.getTime();
+      if (t < tDesde || t > tHasta) continue;
+      if (!veteActual) continue;
+
+      let monto = 0;
+      if (esFC || esDI || esND) {
+        monto = limpiarMonto(col[8]);
+        if (monto === 0) monto = limpiarMonto(col[7]);
+      } else if (esNC) {
+        let nc = limpiarMonto(col[9]);
+        if (nc === 0) nc = limpiarMonto(col[8]);
+        monto = -nc; // las notas de crédito restan
+      }
+      if (monto === 0) continue;
+
+      const nv = normalizarNombre(veteActual);
+      const cur = porVetNorm.get(nv) || { nombre: veteActual, monto: 0 };
+      cur.monto += monto;
+      porVetNorm.set(nv, cur);
+    }
+  }
+
+  // Resolver contra el maestro (para id, localidad y viajante).
+  const maestro = await getDb().select<{ id: number; nombre: string; nombre_norm: string; localidad: string | null; viajante: string | null }>(`
+    SELECT v.id, v.nombre, v.nombre_norm, v.localidad, j.nombre AS viajante
+    FROM veterinarios v
+    LEFT JOIN viajantes j ON v.viajante_id = j.id
+  `);
+  const byNorm = new Map(maestro.map((m) => [m.nombre_norm, m]));
+  for (const [nv, info] of porVetNorm) {
+    if (info.monto <= 0) continue;
+    const m = byNorm.get(nv);
+    if (!m) { result.sinMaestro += info.monto; continue; }
+    result.porVet.push({
+      veterinarioId: m.id, nombre: m.nombre, localidad: m.localidad, viajante: m.viajante,
+      facturado: Math.round(info.monto * 100) / 100,
+    });
+  }
+  result.porVet.sort((a, b) => b.facturado - a.facturado);
+  result.total = result.porVet.reduce((s, r) => s + r.facturado, 0) + result.sinMaestro;
+  result.ok = errores.length === 0;
+  return result;
 }
