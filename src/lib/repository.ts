@@ -760,6 +760,44 @@ export async function getFaltantes(): Promise<FaltanteRow[]> {
   `);
 }
 
+/**
+ * Recalcula la tabla `faltantes` a partir del estado ya guardado en `resumen`.
+ *
+ * Faltante = veterinario del maestro que NO tiene datos de comprobantes en su
+ * resumen (deuda/facturado/aging en 0). Es decir, no se subió su resumen de
+ * cuenta. Lo hacemos por SQL sobre lo persistido (no hace falta re-parsear los
+ * archivos), así se puede recalcular también cuando la sync no baja nada nuevo.
+ *
+ * Nota: un vet que sólo tiene pagos (sin resumen) queda como faltante, que es
+ * justo lo correcto. Un vet con resumen pero todo en 0 (sin movimientos) es un
+ * caso raro y se contaría como faltante — aceptable.
+ */
+export async function recomputarFaltantes(): Promise<void> {
+  const db = getDb();
+  await db.execute("DELETE FROM faltantes");
+  await db.execute(`
+    INSERT INTO faltantes (veterinario_id, last_sync_at)
+    SELECT v.id, (unixepoch() * 1000)
+    FROM veterinarios v
+    WHERE NOT EXISTS (
+      SELECT 1 FROM resumen r
+      WHERE r.veterinario_id = v.id
+        AND (r.deuda_total <> 0 OR r.facturado <> 0 OR r.sin_factura <> 0
+             OR r.aging_al_dia <> 0 OR r.aging_m3 <> 0 OR r.aging_m6 <> 0 OR r.aging_m9 <> 0)
+    )
+  `);
+}
+
+/**
+ * Borra el registro de archivos procesados de Drive. La próxima sync va a
+ * reprocesar TODOS los archivos desde cero (sin borrar datos). Sirve para
+ * forzar un recálculo completo (p. ej. para regenerar discrepancias).
+ */
+export async function clearArchivosProcesados(): Promise<number> {
+  const r = await getDb().execute("DELETE FROM archivos_procesados");
+  return r.rowsAffected || 0;
+}
+
 /* ───── Discrepancias de resumen ───── */
 
 export interface DiscrepanciaRow {

@@ -19,7 +19,7 @@ import { getDriveCredentialsJson } from '../store/config';
 import { useConfig } from '../store/config';
 import { getDb } from './db';
 import { normalizarNombre, limpiarMonto, calcularTramoAging } from './normalizar';
-import { logEvent, reapplyPagosManuales } from './repository';
+import { logEvent, reapplyPagosManuales, recomputarFaltantes } from './repository';
 
 /*
   xlsx pesa ~400KB minified. Antes lo importábamos estático (`import * as XLSX`),
@@ -208,6 +208,11 @@ export async function syncFromDrive(): Promise<SyncResult> {
             'info'
           );
         }
+
+        // Aunque no haya archivos nuevos, recalculamos los faltantes desde lo
+        // ya guardado en `resumen` (barato, sin re-parsear). Así la vista
+        // queda correcta aunque el usuario sólo apriete "Sincronizar".
+        await recomputarFaltantes();
 
         result.ok = true;
         result.noChanges = true;
@@ -986,29 +991,10 @@ async function procesarArchivosResumenes(
   //    - diferencia                                    → deuda_total - pagado
   await aplicarResumenesACalculados(filasPorVet, mapaMaestro);
 
-  // 7. Recalcular FALTANTES = veterinarios del maestro que NO aparecieron en
-  //    ningún archivo de resumen de esta sync. (La tabla `faltantes` se
-  //    reescribe entera; el sync es la única fuente, ya no hay datos de demo.)
-  const vetIdsConResumen = new Set<number>();
-  for (const norm of filasPorVet.keys()) {
-    const m = mapaMaestro.get(norm);
-    if (m) vetIdsConResumen.add(m.vetId);
-  }
-  await db.execute("DELETE FROM faltantes");
-  const todosLosVets = await db.select<{ id: number }>("SELECT id FROM veterinarios");
-  const ahora = Date.now();
-  for (const v of todosLosVets) {
-    if (!vetIdsConResumen.has(v.id)) {
-      await db.execute(
-        "INSERT OR REPLACE INTO faltantes (veterinario_id, last_sync_at) VALUES (?, ?)",
-        [v.id, ahora]
-      );
-    }
-  }
-  await logEvent('procesarResumenes',
-    `Faltantes (sin resumen): ${todosLosVets.length - vetIdsConResumen.size} de ${todosLosVets.length} veterinarios`,
-    'info'
-  );
+  // 7. Recalcular FALTANTES (vets del maestro sin datos de resumen). Se hace
+  //    desde lo persistido en `resumen`, así el mismo cálculo sirve también
+  //    cuando la sync no baja archivos nuevos (atajo "sin cambios").
+  await recomputarFaltantes();
 }
 
 /**

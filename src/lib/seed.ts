@@ -16,8 +16,10 @@
 import { getDb } from './db';
 import { normalizarNombre } from './normalizar';
 import { MOCK_MAESTRO } from '../store/data';
+import { MOCK_LOCALIDADES } from '../store/localidades';
 
-const SEED_VERSION = 1;
+// v2: agrega las localidades (cruzadas del Excel TABLA_VETERINARIOS) al maestro.
+const SEED_VERSION = 2;
 
 export const runSeederIfNeeded = async (): Promise<{ seeded: boolean; migrated: boolean }> => {
   const db = getDb();
@@ -32,10 +34,19 @@ export const runSeederIfNeeded = async (): Promise<{ seeded: boolean; migrated: 
   let seeded = false;
   let migrated = false;
 
-  if (currentVersion < SEED_VERSION) {
+  // v1: carga inicial del maestro (sólo en bases nuevas).
+  if (currentVersion < 1) {
     await seedInitialData(db);
     seeded = true;
+  }
 
+  // v2: rellena las localidades en bases que ya tenían el maestro cargado sin
+  // localidad (no pisa las que el usuario ya completó a mano).
+  if (currentVersion < 2) {
+    await aplicarLocalidades(db);
+  }
+
+  if (currentVersion < SEED_VERSION) {
     // Marcar la versión de seed (REPLACE por si quedó un valor anterior)
     await db.execute(
       "INSERT OR REPLACE INTO config (key, value, updated_at) VALUES (?, ?, ?)",
@@ -90,11 +101,12 @@ async function seedInitialData(db: ReturnType<typeof getDb>) {
   for (const v of MOCK_MAESTRO) {
     const norm = normalizarNombre(v.nombre);
     const viajanteId = viajanteIds.get(v.viajante) || null;
+    const localidad = MOCK_LOCALIDADES[norm] || null;
     await db.execute(
-      `INSERT OR IGNORE INTO veterinarios (nombre, nombre_norm, viajante_id, saldo_inicial, moroso, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR IGNORE INTO veterinarios (nombre, nombre_norm, viajante_id, localidad, saldo_inicial, moroso, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        v.nombre, norm, viajanteId, v.saldoInicial,
+        v.nombre, norm, viajanteId, localidad, v.saldoInicial,
         v.estado === 'INACTIVO' ? 1 : 0,
         Date.now(), Date.now(),
       ]
@@ -117,6 +129,30 @@ async function seedInitialData(db: ReturnType<typeof getDb>) {
   await db.execute(
     "INSERT INTO logs (fecha, funcion, mensaje, nivel) VALUES (?, ?, ?, ?)",
     [Date.now(), 'seedInitialData', `Seed inicial aplicado · ${viajantesUnicos.length} viajantes · ${MOCK_MAESTRO.length} veterinarios`, 'info']
+  );
+}
+
+/* ───── 1b. Localidades (cruce del Excel) ───── */
+
+/**
+ * Rellena `localidad` en los veterinarios que todavía no la tienen, usando el
+ * mapa `MOCK_LOCALIDADES` (nombre_norm → localidad), cruzado del Excel
+ * TABLA_VETERINARIOS. NO pisa las que el usuario ya cargó a mano. Corre una
+ * vez al pasar a seed_version 2; las instalaciones nuevas ya las traen del
+ * seed inicial.
+ */
+async function aplicarLocalidades(db: ReturnType<typeof getDb>) {
+  let aplicadas = 0;
+  for (const [norm, loc] of Object.entries(MOCK_LOCALIDADES)) {
+    const r = await db.execute(
+      "UPDATE veterinarios SET localidad = ? WHERE nombre_norm = ? AND (localidad IS NULL OR TRIM(localidad) = '')",
+      [loc, norm]
+    );
+    aplicadas += r.rowsAffected || 0;
+  }
+  await db.execute(
+    "INSERT INTO logs (fecha, funcion, mensaje, nivel) VALUES (?, ?, ?, ?)",
+    [Date.now(), 'aplicarLocalidades', `Localidades aplicadas a ${aplicadas} veterinarios (cruce del Excel)`, 'info']
   );
 }
 

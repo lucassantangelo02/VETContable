@@ -625,8 +625,18 @@ const TabAvanzado = ({ onAfterAction }: { onAfterAction: () => void }) => {
   const { resetMorosos, resetAll } = useConfig();
   const [confirm, setConfirm] = useState<string | null>(null);
 
+  const limpiarCache = async () => {
+    try {
+      const { clearArchivosProcesados } = await import('../lib/repository');
+      const n = await clearArchivosProcesados();
+      alert(`Caché limpiada (${n} archivo${n === 1 ? '' : 's'}). La próxima sincronización va a reprocesar TODO desde cero (sin borrar datos).`);
+    } catch (e) {
+      alert('Error al limpiar caché: ' + (e instanceof Error ? e.message : String(e)));
+    }
+  };
+
   const actions = [
-    { i: 'database',       t: 'Limpiar caché',                         d: 'Borrar archivos temporales y forzar reproceso completo en la próxima sync.', btn: 'Limpiar',     tone: 'neutral', onClick: () => alert('Caché limpiada (mock).') },
+    { i: 'database',       t: 'Limpiar caché',                         d: 'Borra el registro de archivos ya procesados y fuerza reproceso completo en la próxima sync (no borra datos).', btn: 'Limpiar',     tone: 'neutral', onClick: limpiarCache },
     { i: 'rotate-ccw',     t: 'Resetear morosos',                       d: 'Vacía la lista de veterinarios marcados como morosos. Reversible.',            btn: 'Resetear',    tone: 'warn',    onClick: () => setConfirm('morosos') },
     { i: 'download-cloud', t: 'Exportar base de datos',                 d: 'Descarga un .zip con todos los datos crudos para backup.',                     btn: 'Exportar',    tone: 'primary', onClick: () => alert('Backup exportado (mock).') },
     { i: 'shield-alert',   t: 'Restaurar configuración por defecto',    d: 'Vuelve la configuración al estado inicial. No borra datos de operación.',      btn: 'Restaurar',   tone: 'warn',    onClick: () => setConfirm('all') },
