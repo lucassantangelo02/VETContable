@@ -130,6 +130,12 @@ export const Sidebar = ({ onOpenConfig, onOpenHistorial }: SidebarProps) => {
       setLastResult({ ok: result.ok, msg: summary });
 
       if (result.ok) {
+        // Refrescamos la copia de la base de SistemaVET para que el volumen de
+        // análisis quede actualizado junto con el resto.
+        try {
+          const { refreshAnalisisCache } = await import('../lib/analisis');
+          await refreshAnalisisCache();
+        } catch { /* SistemaVET ausente */ }
         await refreshLiveData();
       }
     } catch (e: unknown) {
