@@ -840,6 +840,22 @@ export async function getMesesFacturadosGuardados(): Promise<number> {
   return rows[0]?.n || 0;
 }
 
+export interface MesFacturadoRow { anio: number; mes: number; total: number; vets: number; }
+
+/** Lista de meses con snapshot de facturación guardado (con su total). */
+export async function getMesesFacturados(): Promise<MesFacturadoRow[]> {
+  return getDb().select<MesFacturadoRow>(
+    `SELECT anio, mes, COALESCE(SUM(facturado), 0) AS total, COUNT(*) AS vets
+     FROM facturacion_mensual GROUP BY anio, mes ORDER BY anio, mes`
+  );
+}
+
+/** Borra el snapshot de facturación de un mes. */
+export async function eliminarFacturacionMes(anio: number, mes: number): Promise<void> {
+  await getDb().execute("DELETE FROM facturacion_mensual WHERE anio = ? AND mes = ?", [anio, mes]);
+  await logEvent('eliminarFacturacion', `Snapshot de facturación ${mes}/${anio} eliminado`, 'info');
+}
+
 /**
  * Guarda (snapshot) la facturación de un mes por veterinario. Reemplaza lo que
  * hubiera de ese mes. `rows` viene de `procesarFacturadoPeriodo`.
