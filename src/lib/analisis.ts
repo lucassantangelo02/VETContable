@@ -53,6 +53,41 @@ async function loadVaDb(): Promise<VaDb> {
   return vaDbPromise;
 }
 
+/** Fila: cantidad de análisis por (dimensión, año, mes). */
+export interface AnalisisDimMes {
+  clave: string;   // localidad / viajante / veterinario
+  anio: number;
+  mes: number;     // 1..12
+  cantidad: number;
+}
+
+export type Dimension = 'localidad' | 'viajante' | 'veterinario';
+
+/**
+ * Cantidad de análisis agrupada por una dimensión (localidad/viajante/
+ * veterinario), año y mes. Con esto se calculan las tendencias (año contra año)
+ * del lado del frontend.
+ */
+export async function getAnalisisPorDimensionMes(dim: Dimension): Promise<AnalisisDimMes[]> {
+  if (!isTauri()) return [];
+  const col = dim === 'localidad' ? 'LOCALIDAD' : dim === 'viajante' ? 'VIAJANTE' : 'VETERINARIO';
+  try {
+    const db = await loadVaDb();
+    return await db.select<AnalisisDimMes>(`
+      SELECT COALESCE(NULLIF(TRIM(${col}), ''), '(sin dato)') AS clave,
+             CAST(substr(FECHA, 1, 4) AS INTEGER) AS anio,
+             CAST(substr(FECHA, 6, 2) AS INTEGER) AS mes,
+             COALESCE(SUM(CAST(CANTIDAD AS INTEGER)), 0) AS cantidad
+      FROM base
+      WHERE FECHA IS NOT NULL AND length(FECHA) >= 7
+      GROUP BY clave, anio, mes
+    `);
+  } catch (e) {
+    console.warn('No se pudo leer análisis por dimensión:', e);
+    return [];
+  }
+}
+
 /** Total de análisis por mes (para validar la lectura y ver el volumen global). */
 export async function getAnalisisTotalPorMes(): Promise<AnalisisTotalMes[]> {
   if (!isTauri()) return [];

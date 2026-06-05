@@ -537,7 +537,7 @@ export async function getTotalesPorLocalidad(): Promise<TotalesLocalidadRow[]> {
   return getDb().select<TotalesLocalidadRow>(`
     SELECT
       v.localidad AS localidad,
-      COUNT(DISTINCT v.id) AS vets,
+      COUNT(DISTINCT CASE WHEN (r.deuda_total <> 0 OR r.pagado <> 0) THEN v.id END) AS vets,
       COALESCE(SUM(r.facturado), 0)   AS facturado,
       COALESCE(SUM(r.deuda_total), 0) AS deuda,
       COALESCE(SUM(r.pagado), 0)      AS pagado,

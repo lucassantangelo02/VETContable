@@ -23,6 +23,7 @@ const TotalesViajante = lazy(() => import('./pages/TotalesViajante').then((m) =>
 const Comprobantes    = lazy(() => import('./pages/Comprobantes').then((m) => ({ default: m.Comprobantes })));
 const Cobranzas       = lazy(() => import('./pages/Cobranzas').then((m) => ({ default: m.Cobranzas })));
 const Maestro         = lazy(() => import('./pages/Maestro').then((m) => ({ default: m.Maestro })));
+const Produccion      = lazy(() => import('./pages/Produccion').then((m) => ({ default: m.Produccion })));
 const Faltantes       = lazy(() => import('./pages/Faltantes').then((m) => ({ default: m.Faltantes })));
 const Logs            = lazy(() => import('./pages/Logs').then((m) => ({ default: m.Logs })));
 
@@ -78,6 +79,7 @@ export default function App() {
           <Route path="/dashboard"    element={<Suspense fallback={<PageFallback />}><Dashboard /></Suspense>} />
           <Route path="/resumen"      element={<Suspense fallback={<PageFallback />}><Resumen /></Suspense>} />
           <Route path="/totales"      element={<Suspense fallback={<PageFallback />}><TotalesViajante /></Suspense>} />
+          <Route path="/produccion"   element={<Suspense fallback={<PageFallback />}><Produccion /></Suspense>} />
           <Route path="/comprobantes" element={<Suspense fallback={<PageFallback />}><Comprobantes /></Suspense>} />
           <Route path="/cobranzas"    element={<Suspense fallback={<PageFallback />}><Cobranzas /></Suspense>} />
           <Route path="/maestro"      element={<Suspense fallback={<PageFallback />}><Maestro /></Suspense>} />

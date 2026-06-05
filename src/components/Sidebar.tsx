@@ -29,6 +29,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { id: 'inicio',       label: 'Inicio',               icon: 'house',          path: '/' },
       { id: 'dashboard',    label: 'Dashboard',            icon: 'gauge',          path: '/dashboard' },
+      { id: 'produccion',   label: 'Producción',           icon: 'trending-up',    path: '/produccion' },
       { id: 'resumen',      label: 'Resumen',              icon: 'clipboard-list', path: '/resumen' },
       { id: 'totales',      label: 'Totales por viajante', icon: 'route',          path: '/totales' },
     ],

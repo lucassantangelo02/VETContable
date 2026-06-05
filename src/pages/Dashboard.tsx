@@ -4,9 +4,8 @@ import { Icon } from '../components/Icon';
 import { PrintHeader } from '../components/PrintHeader';
 import { useLiveData } from '../store/liveData';
 import { TotalesLocalidadRow, LocalidadSnapshotRow } from '../lib/repository';
-import { AnalisisTotalMes } from '../lib/analisis';
 import { MES_CORTOS } from '../store/historial';
-import { fmtAR, fmtPct, fmtInt, useCountUp } from '../lib/format';
+import { fmtAR, fmtPct, useCountUp } from '../lib/format';
 import { printPdf } from '../lib/print';
 
 /**
@@ -22,7 +21,6 @@ export const Dashboard = () => {
   const totalesViajante = useLiveData((s) => s.totalesViajante);
   const totalesLocalidad = useLiveData((s) => s.totalesLocalidad);
   const localidadSnapshots = useLiveData((s) => s.localidadSnapshots);
-  const analisisPorMes = useLiveData((s) => s.analisisPorMes);
   const veterinarios = useLiveData((s) => s.veterinarios);
 
   const eff = kpis.efectividad * 100;
@@ -164,11 +162,6 @@ export const Dashboard = () => {
             ) : (
               <LocalidadAnalisis actuales={totalesLocalidad} historia={localidadSnapshots} />
             )}
-          </Card>
-
-          {/* Volumen de análisis (SistemaVET) — validación de lectura */}
-          <Card title="Volumen de análisis" eyebrow="SistemaVET · cantidad de análisis por mes">
-            <VolumenAnalisis filas={analisisPorMes} />
           </Card>
 
           {/* Top deudores */}
@@ -546,63 +539,6 @@ const Sparkline = ({ points, color }: { points: number[]; color: string }) => {
       <path d={d} fill="none" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
       <circle cx={last.x} cy={last.y} r="2.4" fill={color} />
     </svg>
-  );
-};
-
-/**
- * Volumen de análisis por mes (de SistemaVET). Paso 1: validar la lectura.
- * Muestra los últimos 12 meses de cantidad de análisis + la variación del
- * último mes. Si no hay datos (SistemaVET ausente), muestra un aviso.
- */
-const fmtMesCorto = (m: string): string => {
-  const [y, mm] = m.split('-');
-  const idx = parseInt(mm, 10) - 1;
-  return `${MES_CORTOS[idx] ?? mm} ${(y || '').slice(2)}`;
-};
-
-const VolumenAnalisis = ({ filas }: { filas: AnalisisTotalMes[] }) => {
-  if (!filas || filas.length === 0) {
-    return <Empty msg="SistemaVET no detectado en esta PC (o sin datos). Cuando esté, acá se muestra el volumen real de análisis por mes." />;
-  }
-  const ult = filas.slice(-12);
-  const max = Math.max(...ult.map((f) => f.cantidad), 1);
-  const last = ult[ult.length - 1];
-  const prev = ult.length > 1 ? ult[ult.length - 2] : null;
-  const delta = prev && prev.cantidad > 0 ? ((last.cantidad - prev.cantidad) / prev.cantidad) * 100 : null;
-  const baja = delta !== null && delta < -0.05;
-  const sube = delta !== null && delta > 0.05;
-  const dColor = baja ? 'var(--negative)' : sube ? 'var(--positive)' : 'var(--muted)';
-  const dBg = baja ? 'var(--negative-bg)' : sube ? 'var(--positive-bg)' : 'var(--surface-3)';
-
-  return (
-    <div style={{ padding: '12px 18px 16px' }}>
-      <div className="flex items-baseline" style={{ gap: 10, marginBottom: 12 }}>
-        <span className="tabular" style={{ fontSize: 24, fontWeight: 600, color: 'var(--ink)', letterSpacing: '-0.02em' }}>
-          {fmtInt(last.cantidad)}
-        </span>
-        <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>análisis en {fmtMesCorto(last.mes)}</span>
-        {delta !== null && (
-          <span
-            className="inline-flex items-center tabular"
-            style={{ gap: 3, marginLeft: 'auto', background: dBg, color: dColor, padding: '2px 7px', borderRadius: 4, fontSize: 11, fontWeight: 600 }}
-          >
-            <Icon name={baja ? 'trending-down' : sube ? 'trending-up' : 'minus'} size={11} strokeWidth={2.2} />
-            {delta > 0 ? '+' : ''}{delta.toFixed(0)}% vs mes anterior
-          </span>
-        )}
-      </div>
-      {ult.map((f) => (
-        <div key={f.mes} className="flex items-center" style={{ gap: 12, padding: '5px 0' }}>
-          <span style={{ width: 64, fontSize: 11.5, color: 'var(--ink-2)' }}>{fmtMesCorto(f.mes)}</span>
-          <span className="flex-1 min-w-0">
-            <Bar value={f.cantidad} max={max} color="var(--brand)" height={8} bg="var(--surface-2)" />
-          </span>
-          <span className="tabular" style={{ width: 72, textAlign: 'right', fontSize: 12, color: 'var(--ink)', fontWeight: 600 }}>
-            {fmtInt(f.cantidad)}
-          </span>
-        </div>
-      ))}
-    </div>
   );
 };
 
