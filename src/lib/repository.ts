@@ -817,6 +817,21 @@ export async function getDiscrepancias(): Promise<DiscrepanciaRow[]> {
   );
 }
 
+/* ───── Facturación mensual (para cruzar con análisis) ───── */
+
+export interface FacturacionMensualRow {
+  veterinario_id: number;
+  anio: number;
+  mes: number;
+  facturado: number;
+}
+
+export async function getFacturacionMensual(): Promise<FacturacionMensualRow[]> {
+  return getDb().select<FacturacionMensualRow>(
+    "SELECT veterinario_id, anio, mes, facturado FROM facturacion_mensual ORDER BY anio, mes"
+  );
+}
+
 /* ───── Snapshots / Historial ───── */
 
 export async function getAllSnapshots(): Promise<SnapshotRow[]> {
@@ -898,7 +913,7 @@ export async function getDuplicados(tipo?: 'resumen' | 'pago' | 'archivo'): Prom
  */
 export async function resetDatabase(): Promise<void> {
   const tables = [
-    'duplicados', 'archivos_procesados', 'pagos_manuales', 'discrepancias',
+    'duplicados', 'archivos_procesados', 'pagos_manuales', 'discrepancias', 'facturacion_mensual',
     'faltantes', 'desconocidos', 'resumen', 'snapshots', 'snapshots_localidad', 'logs',
     'veterinarios', 'viajantes', 'config',
   ];

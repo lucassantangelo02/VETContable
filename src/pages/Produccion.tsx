@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { PageHeader } from '../components/PageHeader';
 import { Icon } from '../components/Icon';
-import { fmtInt } from '../lib/format';
+import { fmtInt, fmtAR } from '../lib/format';
 import { MES_CORTOS } from '../store/historial';
+import { useLiveData } from '../store/liveData';
+import { normalizarNombre } from '../lib/normalizar';
+import { getFacturacionMensual, FacturacionMensualRow } from '../lib/repository';
 import {
   getAnalisisTotalPorMes, getAnalisisPorDimensionMes,
   AnalisisTotalMes, AnalisisDimMes, Dimension,
@@ -27,6 +30,15 @@ export const Produccion = () => {
   const [dimCache, setDimCache] = useState<Partial<Record<Dimension, AnalisisDimMes[]>>>({});
   const [anio, setAnio] = useState<number | null>(null);
   const [cargando, setCargando] = useState(true);
+  const veterinarios = useLiveData((s) => s.veterinarios);
+  const [facturacion, setFacturacion] = useState<FacturacionMensualRow[]>([]);
+  const [analisisVet, setAnalisisVet] = useState<AnalisisDimMes[]>([]);
+
+  // Datos para el cruce plata vs análisis.
+  useEffect(() => {
+    getFacturacionMensual().then(setFacturacion).catch(() => {});
+    getAnalisisPorDimensionMes('veterinario').then(setAnalisisVet).catch(() => {});
+  }, []);
 
   // Carga inicial: totales por mes.
   useEffect(() => {
@@ -97,6 +109,62 @@ export const Produccion = () => {
     });
     return out;
   }, [dimCache, dim, anio, ultimoMesConDatos]);
+
+  // ── Cruce plata vs producción: facturación + cantidad + $/análisis ──
+  const cruce = useMemo(() => {
+    if (facturacion.length === 0) return null;
+    const fmKey = (a: number, m: number) => a * 100 + m;
+    const meses = [...new Set(facturacion.map((r) => fmKey(r.anio, r.mes)))].sort((a, b) => a - b);
+    const lastK = meses[meses.length - 1];
+    const prevK = meses.length > 1 ? meses[meses.length - 2] : null;
+
+    const vetById = new Map<number, { loc: string; via: string; nom: string }>();
+    const vetByNorm = new Map<string, { loc: string; via: string; nom: string }>();
+    for (const v of veterinarios) {
+      const info = { loc: v.localidad || '(sin localidad)', via: v.viajante || '(sin viajante)', nom: v.nombre };
+      vetById.set(v.id, info);
+      vetByNorm.set(normalizarNombre(v.nombre), info);
+    }
+    const keyOf = (i: { loc: string; via: string; nom: string }) =>
+      dim === 'localidad' ? i.loc : dim === 'viajante' ? i.via : i.nom;
+
+    const facturadoDe = (k: number) => {
+      const map = new Map<string, number>();
+      for (const r of facturacion) {
+        if (fmKey(r.anio, r.mes) !== k) continue;
+        const vi = vetById.get(r.veterinario_id); if (!vi) continue;
+        const key = keyOf(vi); map.set(key, (map.get(key) || 0) + r.facturado);
+      }
+      return map;
+    };
+    const cantidadDe = (k: number) => {
+      const map = new Map<string, number>();
+      for (const r of analisisVet) {
+        if (fmKey(r.anio, r.mes) !== k) continue;
+        const vi = vetByNorm.get(normalizarNombre(r.clave)); if (!vi) continue;
+        const key = keyOf(vi); map.set(key, (map.get(key) || 0) + r.cantidad);
+      }
+      return map;
+    };
+
+    const fL = facturadoDe(lastK), cL = cantidadDe(lastK);
+    const fP = prevK ? facturadoDe(prevK) : null, cP = prevK ? cantidadDe(prevK) : null;
+    const keys = new Set<string>([...fL.keys(), ...cL.keys()]);
+    const rows = [...keys].map((k) => {
+      const fact = fL.get(k) || 0, cant = cL.get(k) || 0;
+      const precio = cant > 0 ? fact / cant : null;
+      let deltaCant: number | null = null, deltaPrecio: number | null = null;
+      if (prevK && fP && cP) {
+        const fp = fP.get(k) || 0, cp = cP.get(k) || 0;
+        const pp = cp > 0 ? fp / cp : null;
+        deltaCant = cp > 0 ? ((cant - cp) / cp) * 100 : null;
+        deltaPrecio = (pp && precio) ? ((precio - pp) / pp) * 100 : null;
+      }
+      return { k, fact, cant, precio, deltaCant, deltaPrecio };
+    }).filter((r) => r.fact > 0 || r.cant > 0).sort((a, b) => b.fact - a.fact);
+
+    return { lastK, prevK, rows };
+  }, [facturacion, analisisVet, veterinarios, dim]);
 
   const totalActual = filas.reduce((s, r) => s + r.actual, 0);
   const totalPrev = filas.reduce((s, r) => s + r.prev, 0);
@@ -223,6 +291,54 @@ export const Produccion = () => {
                 <span style={{ color: 'var(--negative)', fontWeight: 600 }}>↓ rojo</span> = hace menos análisis que el año pasado (posible caída de producción / competencia).{' '}
                 Ordenado de mayor caída a mayor crecimiento. "NUEVO" = no tenía análisis en {anio ? anio - 1 : ''}.
               </div>
+            </Card>
+
+            {/* Cruce: plata vs producción ($/análisis) */}
+            <Card
+              title="Plata vs producción ($ por análisis)"
+              eyebrow={cruce
+                ? `Facturación de ${MES_CORTOS[(cruce.lastK % 100) - 1]} ${Math.floor(cruce.lastK / 100)}${cruce.prevK ? ` vs ${MES_CORTOS[(cruce.prevK % 100) - 1]} ${Math.floor(cruce.prevK / 100)}` : ''} · por ${dim}`
+                : 'Todavía sin facturación'}
+            >
+              {!cruce ? (
+                <Empty msg="Todavía no hay facturación guardada. Subí los resúmenes del mes y sincronizá — la facturación se guarda sola y acá vas a ver el cruce con los análisis." />
+              ) : (
+                <>
+                  <div className="flex items-center" style={{ gap: 12, padding: '12px 18px 6px' }}>
+                    <span className="uppercase-meta flex-1">{dim}</span>
+                    <span className="uppercase-meta" style={{ width: 116, textAlign: 'right' }}>Facturado</span>
+                    <span className="uppercase-meta" style={{ width: 70, textAlign: 'right' }}>Análisis</span>
+                    <span className="uppercase-meta" style={{ width: 92, textAlign: 'right' }}>$/análisis</span>
+                    {cruce.prevK && <span className="uppercase-meta" style={{ width: 78, textAlign: 'right' }}>Δ cant.</span>}
+                    {cruce.prevK && <span className="uppercase-meta" style={{ width: 78, textAlign: 'right' }}>Δ $/an.</span>}
+                  </div>
+                  <div className="scroll-thin" style={{ maxHeight: 420, overflowY: 'auto' }}>
+                    {cruce.rows.map((r) => (
+                      <div key={r.k} className="flex items-center" style={{ gap: 12, padding: '8px 18px', borderTop: '1px solid var(--line-2)' }}>
+                        <span className="flex-1 truncate" style={{ fontSize: 12.5, color: 'var(--ink)', fontWeight: 500 }} title={r.k}>{r.k}</span>
+                        <span className="tabular" style={{ width: 116, textAlign: 'right', fontSize: 12.5, color: 'var(--ink)', fontWeight: 600 }}>{fmtAR(r.fact)}</span>
+                        <span className="tabular" style={{ width: 70, textAlign: 'right', fontSize: 12.5, color: 'var(--ink-2)' }}>{fmtInt(r.cant)}</span>
+                        <span className="tabular" style={{ width: 92, textAlign: 'right', fontSize: 12.5, color: 'var(--ink-2)' }}>{r.precio !== null ? fmtAR(r.precio) : '—'}</span>
+                        {cruce.prevK && (
+                          <span style={{ width: 78, textAlign: 'right' }}>
+                            {r.deltaCant !== null ? <DeltaPill delta={r.deltaCant} /> : <span style={{ color: 'var(--faded)', fontSize: 11 }}>—</span>}
+                          </span>
+                        )}
+                        {cruce.prevK && (
+                          <span className="tabular" style={{ width: 78, textAlign: 'right', fontSize: 11.5, color: 'var(--muted)' }}>
+                            {r.deltaPrecio !== null ? `${r.deltaPrecio > 0 ? '+' : ''}${r.deltaPrecio.toFixed(0)}%` : '—'}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  <div style={{ padding: '10px 18px 14px', fontSize: 11, color: 'var(--muted)', lineHeight: 1.5, borderTop: '1px solid var(--line-2)' }}>
+                    {cruce.prevK
+                      ? <>Subió la <b>cantidad de análisis</b> y el <b>$/análisis</b> quedó parecido → <b style={{ color: 'var(--positive)' }}>creció la producción real</b>. La cantidad quedó igual o bajó pero la facturación subió (Δ $/an. alto) → <b style={{ color: 'var(--negative)' }}>es inflación</b> (más pesos por el mismo trabajo).</>
+                      : <>Este es el <b>primer mes</b> con facturación. Cuando subas <b>otro mes</b>, acá vas a ver si el aumento es producción real o inflación (comparando cantidad de análisis contra $/análisis).</>}
+                  </div>
+                </>
+              )}
             </Card>
           </div>
         )}

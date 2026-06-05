@@ -18,7 +18,7 @@ import { listFolder, downloadFile, base64ToBytes, DriveFile } from './drive';
 import { getDriveCredentialsJson } from '../store/config';
 import { useConfig } from '../store/config';
 import { getDb } from './db';
-import { normalizarNombre, limpiarMonto, calcularTramoAging } from './normalizar';
+import { normalizarNombre, limpiarMonto, calcularTramoAging, parsearFechaArg } from './normalizar';
 import { logEvent, reapplyPagosManuales, recomputarFaltantes } from './repository';
 
 /*
@@ -701,6 +701,21 @@ async function procesarArchivosResumenes(
   // Las discrepancias se recalculan en cada sync: limpiamos las anteriores.
   await db.execute("DELETE FROM discrepancias");
 
+  // Facturación por (veterinario, año-mes): suma de movimientos (FC+DI+ND−NC)
+  // por la FECHA REAL del movimiento. Sirve para el cruce con cantidad de
+  // análisis. Se acumula entre syncs (no se borra) para guardar la historia.
+  const facturadoPorVetMes = new Map<string, Map<string, number>>(); // vetNorm → ('YYYY-M' → monto)
+  const addFacturado = (vetName: string, fechaStr: string, monto: number) => {
+    if (!vetName || !monto) return;
+    const f = parsearFechaArg(fechaStr);
+    if (!f) return;
+    const vetNorm = normalizarNombre(vetName);
+    const ym = `${f.getFullYear()}-${f.getMonth() + 1}`;
+    let mm = facturadoPorVetMes.get(vetNorm);
+    if (!mm) { mm = new Map(); facturadoPorVetMes.set(vetNorm, mm); }
+    mm.set(ym, (mm.get(ym) || 0) + monto);
+  };
+
   // 1. Cargar mapeo nombre_norm → { viajante, moroso, vetId }.
   //    Reemplaza a los `mapaViajeros`/`mapaEstados` del Apps Script.
   const maestro = await db.select<{
@@ -933,6 +948,8 @@ async function procesarArchivosResumenes(
           if (esDI || esND) estado.totalDI += monto;
 
           const fechaStr = (col[1] || '').toString().trim();
+          // Facturación del mes real del movimiento (ignoramos el sentinela -0.01).
+          if (monto > 0) addFacturado(estado.veteActual, fechaStr, monto);
           const tramo = calcularTramoAging(fechaStr, hoy);
           if      (tramo === 0) estado.aging0 += monto;
           else if (tramo === 1) estado.aging3 += monto;
@@ -943,6 +960,12 @@ async function procesarArchivosResumenes(
           let montoNC = limpiarMonto(col[9]);
           if (montoNC === 0) montoNC = limpiarMonto(col[8]);
           estado.totalNC += montoNC;
+          // Sólo las notas de crédito (NC) reducen la facturación; REC/CI son
+          // pagos/cobranzas, no afectan lo facturado.
+          if (esNC && montoNC > 0) {
+            const fechaNC = (col[1] || '').toString().trim();
+            addFacturado(estado.veteActual, fechaNC, -montoNC);
+          }
         }
       }
 
@@ -995,6 +1018,27 @@ async function procesarArchivosResumenes(
   //    desde lo persistido en `resumen`, así el mismo cálculo sirve también
   //    cuando la sync no baja archivos nuevos (atajo "sin cambios").
   await recomputarFaltantes();
+
+  // 8. Guardar la facturación mensual por veterinario (FC+DI+ND−NC por fecha
+  //    real). NO se borra la tabla: se acumula la historia mes a mes. Sólo se
+  //    escriben los (vet, año-mes) presentes en los resúmenes de esta sync.
+  let mesesFacturados = 0;
+  for (const [vetNorm, mesMap] of facturadoPorVetMes) {
+    const m = mapaMaestro.get(vetNorm);
+    if (!m) continue;
+    for (const [ym, monto] of mesMap) {
+      if (monto <= 0) continue;
+      const [anio, mes] = ym.split('-').map((x) => parseInt(x, 10));
+      await db.execute(
+        "INSERT OR REPLACE INTO facturacion_mensual (veterinario_id, anio, mes, facturado, updated_at) VALUES (?, ?, ?, ?, ?)",
+        [m.vetId, anio, mes, Math.round(monto * 100) / 100, Date.now()]
+      );
+      mesesFacturados++;
+    }
+  }
+  if (mesesFacturados > 0) {
+    await logEvent('procesarResumenes', `Facturación mensual actualizada: ${mesesFacturados} registros (vet × mes)`, 'info');
+  }
 }
 
 /**

@@ -43,6 +43,12 @@ pub fn run() {
             kind: MigrationKind::Up,
             sql: include_str!("../migrations/006_discrepancias.sql"),
         },
+        Migration {
+            version: 7,
+            description: "facturacion_mensual",
+            kind: MigrationKind::Up,
+            sql: include_str!("../migrations/007_facturacion_mensual.sql"),
+        },
     ];
 
     tauri::Builder::default()
