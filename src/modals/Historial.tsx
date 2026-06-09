@@ -21,6 +21,7 @@ interface HistorialModalProps {
 export const HistorialModal = ({ open, onClose }: HistorialModalProps) => {
   const { snapshots, saveSnapshot, removeSnapshot } = useHistorial();
   const kpisActuales = useLiveData((s) => s.kpis);
+  const hayPagosManuales = useLiveData((s) => s.vetIdsConPagoManual.length > 0);
   const [showManual, setShowManual] = useState(false);
 
   const now = new Date();
@@ -63,7 +64,7 @@ export const HistorialModal = ({ open, onClose }: HistorialModalProps) => {
                 Historial mensual
               </div>
               <div style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 2 }}>
-                Snapshots de cada mes con variaciones respecto al período anterior
+                Registro de cada mes con sus variaciones respecto al período anterior
               </div>
             </div>
           </div>
@@ -91,15 +92,16 @@ export const HistorialModal = ({ open, onClose }: HistorialModalProps) => {
             <span className="tabular" style={{ color: 'var(--ink)', fontWeight: 600 }}>
               {snapshots.length}
             </span>
-            {' '}snapshot{snapshots.length !== 1 ? 's' : ''} guardado{snapshots.length !== 1 ? 's' : ''}
+            {' '}mes{snapshots.length !== 1 ? 'es' : ''} guardado{snapshots.length !== 1 ? 's' : ''}
           </div>
         </div>
 
         {showManual && (
           <ManualForm
             kpisActuales={kpisActuales}
+            hayPagosManuales={hayPagosManuales}
             onSave={(s) => {
-              saveSnapshot(s).catch((e) => console.error('Error guardando snapshot:', e));
+              saveSnapshot(s).catch((e) => console.error('Error guardando mes:', e));
               setShowManual(false);
             }}
             onCancel={() => setShowManual(false)}
@@ -316,7 +318,7 @@ const MonthRow = ({
           <Td align="center">
             <button
               onClick={onRemove}
-              title="Borrar snapshot"
+              title="Borrar el mes guardado"
               style={{
                 width: 24, height: 24, border: 'none', background: 'transparent',
                 color: 'var(--muted)', cursor: 'pointer', borderRadius: 6,
@@ -401,7 +403,7 @@ const EmptyYear = ({ year, isCurrentYear }: { year: number; isCurrentYear: boole
     >
       {isCurrentYear
         ? 'Todavía no hay ningún mes capturado este año. Apretá "Cargar mes" arriba y usá el botón "Cargar datos actuales" para que se complete con los KPIs del momento.'
-        : `No hay snapshots cargados para ${year}. Si tenés datos de ese año podés agregarlos manualmente con "Cargar mes".`}
+        : `No hay meses cargados para ${year}. Si tenés datos de ese año podés agregarlos manualmente con "Cargar mes".`}
     </div>
   </div>
 );
@@ -574,7 +576,7 @@ const ChartEfectividad = ({
           className="text-center"
           style={{ padding: '8px 0', fontSize: 11.5, color: 'var(--faded)' }}
         >
-          El gráfico se completa cuando empieces a guardar snapshots.
+          El gráfico se completa cuando empieces a guardar meses.
         </div>
       )}
     </div>
@@ -584,17 +586,19 @@ const ChartEfectividad = ({
 /* ───────────── Form para cargar mes manualmente ───────────── */
 
 const ManualForm = ({
-  onSave, onCancel, kpisActuales,
+  onSave, onCancel, kpisActuales, hayPagosManuales,
 }: {
   onSave: (s: Omit<Snapshot, 'savedAt'>) => void;
   onCancel: () => void;
   kpisActuales: { deudaTotal: number; totalCobrado: number };
+  hayPagosManuales: boolean;
 }) => {
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [deuda, setDeuda] = useState('');
   const [pagado, setPagado] = useState('');
+  const [confirmando, setConfirmando] = useState(false);
 
   const valid = parseFloat(deuda) > 0 && parseFloat(pagado) >= 0;
 
@@ -604,6 +608,9 @@ const ManualForm = ({
   };
 
   const submit = () => {
+    // Si hay pagos manuales activos, avisamos antes de guardar (al guardar el
+    // mes se archivan y dejan de aplicarse a las cobranzas de los próximos meses).
+    if (hayPagosManuales && !confirmando) { setConfirmando(true); return; }
     const d = parseFloat(deuda);
     const p = parseFloat(pagado);
     onSave({
@@ -685,15 +692,33 @@ const ManualForm = ({
           />
         </Field>
       </div>
+      {confirmando && (
+        <div
+          className="flex items-start"
+          style={{
+            marginTop: 12, gap: 8, padding: '9px 11px',
+            background: 'var(--attention-bg)', color: 'var(--attention)',
+            border: '1px solid var(--attention-line)', borderRadius: 8,
+            fontSize: 12, fontWeight: 500, lineHeight: 1.45,
+          }}
+        >
+          <span style={{ marginTop: 1, flexShrink: 0 }}><Icon name="alert-triangle" size={14} strokeWidth={2.1} /></span>
+          <span>
+            Tenés <strong>pagos manuales cargados</strong>. Al guardar el mes se van a
+            <strong> borrar</strong> (este mes ya los tiene contados; no se vuelven a sumar el mes que viene).
+            ¿Querés guardar igual?
+          </span>
+        </div>
+      )}
       <div className="flex items-center justify-end" style={{ gap: 8, marginTop: 12 }}>
-        <button onClick={onCancel} className="vc-btn-ghost" style={{ height: 30 }}>Cancelar</button>
+        <button onClick={() => { setConfirmando(false); onCancel(); }} className="vc-btn-ghost" style={{ height: 30 }}>Cancelar</button>
         <button
           onClick={submit}
           disabled={!valid}
           className="vc-btn-primary"
-          style={{ height: 30 }}
+          style={confirmando ? { height: 30, background: 'var(--attention)', borderColor: 'var(--attention)' } : { height: 30 }}
         >
-          Guardar snapshot
+          {confirmando ? 'Sí, guardar el mes' : 'Guardar mes'}
         </button>
       </div>
     </div>
