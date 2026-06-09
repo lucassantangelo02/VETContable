@@ -86,6 +86,9 @@ $latest = [ordered]@{
   }
 }
 $outDir = "release-out"
+# Limpiar la carpeta para que NO queden instaladores/latest.json de versiones
+# anteriores (si no, al subir el release se mezclan y se sube uno viejo).
+if (Test-Path $outDir) { Remove-Item "$outDir\*" -Recurse -Force -ErrorAction SilentlyContinue }
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 $latestPath = Join-Path $outDir "latest.json"
 $json = $latest | ConvertTo-Json -Depth 5
