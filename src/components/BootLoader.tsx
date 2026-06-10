@@ -50,9 +50,6 @@ export const BootLoader = ({ children }: BootLoaderProps) => {
         // Aplica las credenciales de Drive embebidas (si el build las trae y aún
         // no hay configuradas) antes de cargar la config al store.
         await ensureDefaultDriveCredentials();
-        // (Integración con SistemaVET/VETAnalisis desactivada por ahora — la
-        // página Producción está oculta. Para reactivar: volver a llamar acá a
-        // refreshAnalisisCache de '../lib/analisis'.)
 
         if (mounted) setStatus({ phase: 'loading_stores' });
         await Promise.all([loadConfig(), loadHistorial(), loadLiveData()]);

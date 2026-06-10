@@ -2,7 +2,6 @@ use tauri::Manager;
 use tauri_plugin_sql::{Migration, MigrationKind};
 
 mod drive;
-mod analisis;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -80,7 +79,6 @@ pub fn run() {
             drive::drive_list_folder,
             drive::drive_download_file,
             drive::drive_embedded_credentials,
-            analisis::cache_analisis_db,
         ])
         .run(tauri::generate_context!())
         .expect("error al inicializar la aplicación de Tauri");

@@ -817,7 +817,7 @@ export async function getDiscrepancias(): Promise<DiscrepanciaRow[]> {
   );
 }
 
-/* ───── Facturación mensual (para cruzar con análisis) ───── */
+/* ───── Facturación mensual (snapshots por veterinario) ───── */
 
 export interface FacturacionMensualRow {
   veterinario_id: number;

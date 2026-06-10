@@ -19,7 +19,6 @@ import {
   getDuplicados, DuplicadoRow,
   getVetIdsConPagoManual,
 } from '../lib/repository';
-import { AnalisisTotalMes } from '../lib/analisis';
 
 interface AgingTotal {
   alDia: number;
@@ -43,8 +42,6 @@ interface LiveDataState {
   duplicadosPagos: DuplicadoRow[];
   /** ids de veterinarios que tienen al menos un pago manual cargado. */
   vetIdsConPagoManual: number[];
-  /** Cantidad de análisis por mes (de SistemaVET). Vacío si no está instalado. */
-  analisisPorMes: AnalisisTotalMes[];
   _loaded: boolean;
   refresh: () => Promise<void>;
 }
@@ -73,13 +70,10 @@ export const useLiveData = create<LiveDataState>()((set) => ({
   duplicadosResumen: [],
   duplicadosPagos: [],
   vetIdsConPagoManual: [],
-  analisisPorMes: [],
   _loaded: false,
 
   refresh: async () => {
     try {
-      // Nota: la lectura de análisis de SistemaVET (getAnalisisTotalPorMes) está
-      // desactivada por ahora — la página Producción está oculta.
       const [
         kpis, veterinarios, viajantes, desconocidos,
         totalesViajante, totalesLocalidad, localidadSnapshots, faltantes, discrepancias, aging,
@@ -99,11 +93,10 @@ export const useLiveData = create<LiveDataState>()((set) => ({
         getDuplicados('pago'),
         getVetIdsConPagoManual(),
       ]);
-      const analisisPorMes: AnalisisTotalMes[] = [];
       set({
         kpis, veterinarios, viajantes, desconocidos,
         totalesViajante, totalesLocalidad, localidadSnapshots, faltantes, discrepancias, aging,
-        duplicadosResumen, duplicadosPagos, vetIdsConPagoManual, analisisPorMes,
+        duplicadosResumen, duplicadosPagos, vetIdsConPagoManual,
         _loaded: true,
       });
     } catch (e) {
