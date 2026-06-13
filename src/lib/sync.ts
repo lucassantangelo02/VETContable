@@ -234,9 +234,29 @@ export async function syncFromDrive(): Promise<SyncResult> {
     // Así estos campos siempre reflejan lo que viene de los archivos de esta sync,
     // no quedan datos viejos colgados de syncs anteriores.
     // Lo hacemos *después* del early-exit para no tocar la DB si no hay cambios.
-    await getDb().execute(
-      "UPDATE resumen SET pagado = 0, diferencia = deuda_total"
-    );
+    //
+    // Si además hay resúmenes para procesar, reseteamos TAMBIÉN los campos
+    // derivados de los resúmenes (deuda/facturado/sin_factura/aging). Sin esto,
+    // un veterinario que ya no aparece en ningún resumen (su archivo se borró de
+    // Drive, o canceló la deuda) quedaría con su deuda y su aging viejos colgados
+    // para siempre — "deuda fantasma" —, porque el parser sólo hace UPSERT de los
+    // vets presentes y nunca limpia a los ausentes. Tras el reset, el parser
+    // repuebla a los presentes y los ausentes quedan correctamente en 0.
+    //
+    // OJO: esto SOLO corre cuando hay resúmenes en esta sync. Si la corrida trae
+    // únicamente cobranzas (filesRes vacío), la deuda es "sticky": se conserva la
+    // del último resumen conocido en vez de borrarla.
+    if (filesRes.length > 0) {
+      await getDb().execute(
+        `UPDATE resumen SET pagado = 0, diferencia = 0,
+           deuda_total = 0, facturado = 0, sin_factura = 0,
+           aging_al_dia = 0, aging_m3 = 0, aging_m6 = 0, aging_m9 = 0`
+      );
+    } else {
+      await getDb().execute(
+        "UPDATE resumen SET pagado = 0, diferencia = deuda_total"
+      );
+    }
 
     // 3. Procesar cobranzas (es lo más útil hoy: detecta DESCONOCIDOS reales)
     if (filesCob.length > 0) {
