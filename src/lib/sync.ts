@@ -18,7 +18,7 @@ import { listFolder, downloadFile, base64ToBytes, DriveFile } from './drive';
 import { getDriveCredentialsJson } from '../store/config';
 import { useConfig } from '../store/config';
 import { getDb } from './db';
-import { normalizarNombre, limpiarMonto, calcularTramoAging, parsearFechaArg } from './normalizar';
+import { normalizarNombre, limpiarMonto, calcularTramoAging, parsearFechaArg, clasificarComprobanteResumen } from './normalizar';
 import { logEvent, reapplyPagosManuales, recomputarFaltantes } from './repository';
 
 /*
@@ -896,56 +896,44 @@ async function procesarArchivosResumenes(
           continue;
         }
 
-        const txtCol1 = (col[1] || '').toString().toUpperCase();
-        const txtCol2 = (col[2] || '').toString().toUpperCase();
+        // Clasificación única (compartida con el facturado por período).
+        const comp = clasificarComprobanteResumen(col);
+        if (!comp) continue;
 
         // Saldo anterior — se acumula como DI en aging >9 meses
-        if (txtCol2.includes('SALDO ANTERIOR') || txtCol1.includes('SALDO ANTERIOR')) {
-          const saldoAnterior = limpiarMonto(col[11]);
-          if (saldoAnterior > 0) {
-            estado.totalDI += saldoAnterior;
-            estado.aging9 += saldoAnterior;
+        if (comp.tipo === 'SALDO_ANTERIOR') {
+          if (comp.monto > 0) {
+            estado.totalDI += comp.monto;
+            estado.aging9 += comp.monto;
           }
           continue;
         }
 
-        // Detectar tipo de comprobante (mismo patrón que el original: prefijo + espacio/guión)
-        const esFC  = !!(txtCol1.match(/^FC[\s\-]/)  || txtCol2.match(/^FC[\s\-]/));
-        const esDI  = !!(txtCol1.match(/^DI[\s\-]/)  || txtCol2.match(/^DI[\s\-]/));
-        const esND  = !!(txtCol1.match(/^ND[\s\-]/)  || txtCol2.match(/^ND[\s\-]/));
-        const esNC  = !!(txtCol1.match(/^NC[\s\-]/)  || txtCol2.match(/^NC[\s\-]/));
-        const esREC = !!(txtCol1.match(/^REC[\s\-]/) || txtCol2.match(/^REC[\s\-]/));
-        const esCI  = !!(txtCol1.match(/^CI[\s\-]/)  || txtCol2.match(/^CI[\s\-]/));
-
-        if (esFC || esDI || esND) {
-          let monto = limpiarMonto(col[8]);
-          if (monto === 0) monto = limpiarMonto(col[7]);
+        if (comp.tipo === 'FC' || comp.tipo === 'DI' || comp.tipo === 'ND') {
+          let monto = comp.monto;
 
           // Si la celda tiene contenido pero no se pudo leer un número,
           // se loguea el problema con monto sentinela -0.01 (idem original).
-          const celdaOriginal = (col[8] || col[7] || '').toString().trim();
-          if (monto === 0 && celdaOriginal !== '' && celdaOriginal !== '0') {
+          if (monto === 0 && comp.celdaMonto !== '' && comp.celdaMonto !== '0') {
             monto = -0.01;
             await logEvent('procesarResumenes',
-              `⚠️ No se pudo leer monto en fila ${i} del archivo ${currentFile} — contenido: '${celdaOriginal}'`,
+              `⚠️ No se pudo leer monto en fila ${i} del archivo ${currentFile} — contenido: '${comp.celdaMonto}'`,
               'warn'
             );
           }
 
-          if (esFC) estado.totalFC += monto;
-          if (esDI || esND) estado.totalDI += monto;
+          if (comp.tipo === 'FC') estado.totalFC += monto;
+          else estado.totalDI += monto; // DI o ND
 
-          const fechaStr = (col[1] || '').toString().trim();
-          const tramo = calcularTramoAging(fechaStr, hoy);
+          const tramo = calcularTramoAging(comp.fecha, hoy);
           if      (tramo === 0) estado.aging0 += monto;
           else if (tramo === 1) estado.aging3 += monto;
           else if (tramo === 2) estado.aging6 += monto;
           else if (tramo === 3) estado.aging9 += monto;
         }
-        else if (esNC || esREC || esCI) {
-          let montoNC = limpiarMonto(col[9]);
-          if (montoNC === 0) montoNC = limpiarMonto(col[8]);
-          estado.totalNC += montoNC;
+        else {
+          // NC / REC / CI → crédito o pago: descuenta del total general.
+          estado.totalNC += comp.monto;
         }
       }
 
@@ -1125,29 +1113,18 @@ export async function procesarFacturadoPeriodo(desde: string, hasta: string): Pr
         veteActual = raw.replace('CLIENTE:', '').replace(/;/g, '').trim();
         continue;
       }
-      const txtCol1 = (col[1] || '').toString().toUpperCase();
-      const txtCol2 = (col[2] || '').toString().toUpperCase();
-      const esFC = !!(txtCol1.match(/^FC[\s\-]/) || txtCol2.match(/^FC[\s\-]/));
-      const esDI = !!(txtCol1.match(/^DI[\s\-]/) || txtCol2.match(/^DI[\s\-]/));
-      const esND = !!(txtCol1.match(/^ND[\s\-]/) || txtCol2.match(/^ND[\s\-]/));
-      const esNC = !!(txtCol1.match(/^NC[\s\-]/) || txtCol2.match(/^NC[\s\-]/));
-      if (!esFC && !esDI && !esND && !esNC) continue;
+      // Clasificación única (compartida con el parser de aging). Sólo cuentan
+      // los comprobantes de facturación: REC/CI (pagos) y SALDO ANTERIOR no.
+      const comp = clasificarComprobanteResumen(col);
+      if (!comp || (comp.tipo !== 'FC' && comp.tipo !== 'DI' && comp.tipo !== 'ND' && comp.tipo !== 'NC')) continue;
 
-      const fecha = parsearFechaArg((col[1] || '').toString().trim());
+      const fecha = parsearFechaArg(comp.fecha);
       if (!fecha) continue;
       const t = fecha.getTime();
       if (t < tDesde || t > tHasta) continue;
       if (!veteActual) continue;
 
-      let monto = 0;
-      if (esFC || esDI || esND) {
-        monto = limpiarMonto(col[8]);
-        if (monto === 0) monto = limpiarMonto(col[7]);
-      } else if (esNC) {
-        let nc = limpiarMonto(col[9]);
-        if (nc === 0) nc = limpiarMonto(col[8]);
-        monto = -nc; // las notas de crédito restan
-      }
+      const monto = comp.tipo === 'NC' ? -comp.monto : comp.monto; // las NC restan
       if (monto === 0) continue;
 
       const nv = normalizarNombre(veteActual);

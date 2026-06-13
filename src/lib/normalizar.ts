@@ -47,6 +47,15 @@ export const limpiarMonto = (val: unknown): number => {
     } else {
       str = str.replace(',', '.');
     }
+  } else if (str.includes('.') && !str.includes(',')) {
+    // Sólo puntos. Dos o más puntos = separadores de miles (formato argentino
+    // "1.234.567") → se quitan todos. Un único punto se respeta como separador
+    // decimal: en los exports contables los montos vienen con el punto como
+    // decimal ("25852.39", "-0.005"), así que tratarlo como miles rompería los
+    // centavos. El caso ambiguo de un solo punto con 3 dígitos ("1.234") se
+    // deja como decimal a propósito, por seguridad sobre los montos chicos.
+    const puntos = (str.match(/\./g) || []).length;
+    if (puntos >= 2) str = str.replace(/\./g, '');
   }
   return parseFloat(str) || 0;
 };
@@ -114,4 +123,71 @@ export const calcularTramoAging = (fechaStr: string, hoy: Date): 0 | 1 | 2 | 3 =
   if (meses < 6) return 1;
   if (meses < 9) return 2;
   return 3;
+};
+
+/* ───── Clasificación de filas del resumen de cuenta ───── */
+
+/** Tipo de movimiento detectado en una fila de un resumen de cuenta. */
+export type TipoComprobante = 'FC' | 'DI' | 'ND' | 'NC' | 'REC' | 'CI' | 'SALDO_ANTERIOR';
+
+export interface ComprobanteResumen {
+  tipo: TipoComprobante;
+  /** Texto crudo de la fecha (columna 1). */
+  fecha: string;
+  /** Monto ya resuelto: DEBE para FC/DI/ND, HABER para NC/REC/CI, SALDO para saldo anterior. */
+  monto: number;
+  /** Texto crudo de la celda de monto usada (para el sentinela / log de montos ilegibles). */
+  celdaMonto: string;
+}
+
+/**
+ * Clasifica una fila de un resumen de cuenta y extrae su monto.
+ *
+ * Es la ÚNICA fuente de verdad de cómo se detectan los comprobantes y de qué
+ * columna sale cada monto. Tanto el parser de aging (sync) como el cálculo de
+ * "facturado del período" la usan, para no tener dos copias de la misma lógica
+ * que se desincronicen.
+ *
+ * Layout de columnas (0-indexado): [1]=FECHA, [2]=COMPROBANTE, [7..8]=DEBE,
+ * [9]=HABER, [11]=SALDO. La detección del tipo mira columnas 1 y 2 (a veces el
+ * prefijo cae en una, a veces en la otra). Devuelve `null` si la fila no es un
+ * movimiento reconocible (encabezados, separadores, fila de cliente, etc.).
+ */
+export const clasificarComprobanteResumen = (col: unknown[]): ComprobanteResumen | null => {
+  if (!col || col.length === 0) return null;
+  const txtCol1 = (col[1] ?? '').toString().toUpperCase();
+  const txtCol2 = (col[2] ?? '').toString().toUpperCase();
+  const fecha = (col[1] ?? '').toString().trim();
+
+  // Saldo anterior: arrastre del período previo (monto en la columna SALDO).
+  if (txtCol2.includes('SALDO ANTERIOR') || txtCol1.includes('SALDO ANTERIOR')) {
+    return {
+      tipo: 'SALDO_ANTERIOR',
+      fecha,
+      monto: limpiarMonto(col[11]),
+      celdaMonto: (col[11] ?? '').toString().trim(),
+    };
+  }
+
+  // Mismo patrón que el Apps Script original: prefijo + espacio o guión.
+  const es = (re: RegExp) => re.test(txtCol1) || re.test(txtCol2);
+  let tipo: TipoComprobante | null = null;
+  if (es(/^FC[\s\-]/)) tipo = 'FC';
+  else if (es(/^DI[\s\-]/)) tipo = 'DI';
+  else if (es(/^ND[\s\-]/)) tipo = 'ND';
+  else if (es(/^NC[\s\-]/)) tipo = 'NC';
+  else if (es(/^REC[\s\-]/)) tipo = 'REC';
+  else if (es(/^CI[\s\-]/)) tipo = 'CI';
+  if (!tipo) return null;
+
+  if (tipo === 'FC' || tipo === 'DI' || tipo === 'ND') {
+    // Débito: monto en DEBE (col 8), con fallback a col 7.
+    let monto = limpiarMonto(col[8]);
+    if (monto === 0) monto = limpiarMonto(col[7]);
+    return { tipo, fecha, monto, celdaMonto: ((col[8] || col[7]) ?? '').toString().trim() };
+  }
+  // Crédito / pago (NC/REC/CI): monto en HABER (col 9), con fallback a col 8.
+  let monto = limpiarMonto(col[9]);
+  if (monto === 0) monto = limpiarMonto(col[8]);
+  return { tipo, fecha, monto, celdaMonto: ((col[9] || col[8]) ?? '').toString().trim() };
 };
