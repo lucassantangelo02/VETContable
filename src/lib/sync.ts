@@ -18,7 +18,7 @@ import { listFolder, downloadFile, base64ToBytes, DriveFile } from './drive';
 import { getDriveCredentialsJson } from '../store/config';
 import { useConfig } from '../store/config';
 import { getDb } from './db';
-import { normalizarNombre, limpiarMonto, calcularTramoAging, parsearFechaArg, clasificarComprobanteResumen } from './normalizar';
+import { normalizarNombre, limpiarMonto, calcularTramoAging, parsearFechaArg, clasificarComprobanteResumen, acumularFacturadoEnRango } from './normalizar';
 import { logEvent, reapplyPagosManuales, recomputarFaltantes } from './repository';
 
 /*
@@ -1118,41 +1118,19 @@ export async function procesarFacturadoPeriodo(desde: string, hasta: string): Pr
 
   const parseados = await descargarYParsear(creds, files);
 
-  const porVetNorm = new Map<string, { nombre: string; monto: number }>();
+  // Separar los archivos que se leyeron bien de los que fallaron (esos quedan
+  // como error pero no cortan el resto). El núcleo del cálculo —clasificar,
+  // filtrar por fecha y acumular por vet— vive en `acumularFacturadoEnRango`,
+  // una función pura que se testea con datos sintéticos.
+  const archivosValidos: unknown[][][] = [];
   for (const item of parseados) {
     if (item.error || !item.filas) {
       errores.push(`Procesando ${item.f.name}: ${item.error || 'no se pudo leer'}`);
       continue;
     }
-    let veteActual = '';
-    for (const col of item.filas) {
-      if (!col || col.length === 0) continue;
-      const rowStr = col.map((c) => (c ?? '').toString()).join(';').toUpperCase();
-      if (rowStr.includes('CLIENTE:') && !rowStr.includes('TOTAL GENERAL')) {
-        const raw = (col[3] || col[2] || col[1] || '').toString().toUpperCase();
-        veteActual = raw.replace('CLIENTE:', '').replace(/;/g, '').trim();
-        continue;
-      }
-      // Clasificación única (compartida con el parser de aging). Sólo cuentan
-      // los comprobantes de facturación: REC/CI (pagos) y SALDO ANTERIOR no.
-      const comp = clasificarComprobanteResumen(col);
-      if (!comp || (comp.tipo !== 'FC' && comp.tipo !== 'DI' && comp.tipo !== 'ND' && comp.tipo !== 'NC')) continue;
-
-      const fecha = parsearFechaArg(comp.fecha);
-      if (!fecha) continue;
-      const t = fecha.getTime();
-      if (t < tDesde || t > tHasta) continue;
-      if (!veteActual) continue;
-
-      const monto = comp.tipo === 'NC' ? -comp.monto : comp.monto; // las NC restan
-      if (monto === 0) continue;
-
-      const nv = normalizarNombre(veteActual);
-      const cur = porVetNorm.get(nv) || { nombre: veteActual, monto: 0 };
-      cur.monto += monto;
-      porVetNorm.set(nv, cur);
-    }
+    archivosValidos.push(item.filas);
   }
+  const porVetNorm = acumularFacturadoEnRango(archivosValidos, tDesde, tHasta);
 
   // Resolver contra el maestro (para id, localidad y viajante).
   const maestro = await getDb().select<{ id: number; nombre: string; nombre_norm: string; localidad: string | null; viajante: string | null }>(`

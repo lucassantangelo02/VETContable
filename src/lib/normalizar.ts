@@ -191,3 +191,73 @@ export const clasificarComprobanteResumen = (col: unknown[]): ComprobanteResumen
   if (monto === 0) monto = limpiarMonto(col[8]);
   return { tipo, fecha, monto, celdaMonto: ((col[9] || col[8]) ?? '').toString().trim() };
 };
+
+/* ───── Facturado por período (núcleo puro) ───── */
+
+/** Facturado acumulado de un cliente dentro de un rango de fechas. */
+export interface FacturadoAcumulado {
+  /** Nombre crudo del cliente, tal como aparece en el resumen (sin normalizar). */
+  nombre: string;
+  /** Suma de los comprobantes de facturación en el rango (NC restan). */
+  monto: number;
+}
+
+/**
+ * Núcleo puro del cálculo de "facturado del período".
+ *
+ * Dado el contenido ya parseado de varios resúmenes de cuenta y un rango de
+ * fechas [tDesde, tHasta] (epoch ms, inclusivo en ambos extremos), recorre las
+ * filas sumando sólo los comprobantes de FACTURACIÓN cuya fecha real cae en el
+ * rango: FC/DI/ND suman, NC resta. Los pagos (REC/CI) y el saldo anterior NO
+ * cuentan. Agrupa por nombre de cliente normalizado.
+ *
+ * Cada `archivo` es la matriz de filas de un resumen; dentro de cada uno, las
+ * filas "CLIENTE: <nombre>" cambian el cliente al que se le imputan los
+ * movimientos siguientes (igual que en el export contable original).
+ *
+ * Es la parte testeable de `procesarFacturadoPeriodo` (sin IO de Drive ni DB):
+ * permite verificar el filtro mes a mes con datos sintéticos.
+ */
+export const acumularFacturadoEnRango = (
+  archivos: unknown[][][],
+  tDesde: number,
+  tHasta: number,
+): Map<string, FacturadoAcumulado> => {
+  const porVetNorm = new Map<string, FacturadoAcumulado>();
+
+  for (const filas of archivos) {
+    if (!filas) continue;
+    let veteActual = '';
+    for (const col of filas) {
+      if (!col || col.length === 0) continue;
+
+      // Fila de cliente: cambia a quién se le imputan los movimientos de abajo.
+      const rowStr = col.map((c) => (c ?? '').toString()).join(';').toUpperCase();
+      if (rowStr.includes('CLIENTE:') && !rowStr.includes('TOTAL GENERAL')) {
+        const raw = (col[3] || col[2] || col[1] || '').toString().toUpperCase();
+        veteActual = raw.replace('CLIENTE:', '').replace(/;/g, '').trim();
+        continue;
+      }
+
+      // Sólo comprobantes de facturación (REC/CI/SALDO ANTERIOR quedan afuera).
+      const comp = clasificarComprobanteResumen(col);
+      if (!comp || (comp.tipo !== 'FC' && comp.tipo !== 'DI' && comp.tipo !== 'ND' && comp.tipo !== 'NC')) continue;
+
+      const fecha = parsearFechaArg(comp.fecha);
+      if (!fecha) continue;
+      const t = fecha.getTime();
+      if (t < tDesde || t > tHasta) continue;
+      if (!veteActual) continue;
+
+      const monto = comp.tipo === 'NC' ? -comp.monto : comp.monto; // las NC restan
+      if (monto === 0) continue;
+
+      const nv = normalizarNombre(veteActual);
+      const cur = porVetNorm.get(nv) || { nombre: veteActual, monto: 0 };
+      cur.monto += monto;
+      porVetNorm.set(nv, cur);
+    }
+  }
+
+  return porVetNorm;
+};

@@ -3,6 +3,11 @@ import { useEffect, useState } from 'react';
 export const fmtAR = (n: number) =>
   '$' + (Number(n) || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+/** Igual que fmtAR pero sin centavos. Para vistas de totales/tendencias (p. ej.
+ *  Producción), donde los montos son grandes y los decimales son ruido. */
+export const fmtAR0 = (n: number) =>
+  '$' + Math.round(Number(n) || 0).toLocaleString('es-AR');
+
 export const fmtARsigned = (n: number) =>
   (n >= 0 ? '+' : '−') + '$' + Math.abs(Number(n) || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 

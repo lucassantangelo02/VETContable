@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { PageHeader } from '../components/PageHeader';
 import { Icon } from '../components/Icon';
-import { fmtAR } from '../lib/format';
+import { fmtAR0 } from '../lib/format';
 import { MES_CORTOS } from '../store/historial';
 import { useLiveData } from '../store/liveData';
 import {
@@ -18,6 +18,10 @@ const isoStr = (d: Date) => d.toISOString().slice(0, 10);
 const primerDiaMes = () => { const d = isoHoy(); return isoStr(new Date(d.getFullYear(), d.getMonth(), 1)); };
 const ultimoDiaMes = () => { const d = isoHoy(); return isoStr(new Date(d.getFullYear(), d.getMonth() + 1, 0)); };
 const mesLabelK = (k: number) => `${MES_CORTOS[(k % 100) - 1]} ${Math.floor(k / 100)}`;
+
+/** Plural de cada categoría, para el contador ("12 localidades"). */
+const dimPlural = (d: Dimension) =>
+  d === 'localidad' ? 'localidades' : d === 'veterinario' ? 'veterinarios' : 'viajantes';
 
 /** Un período (mes o año) con su facturado, para la tabla de comparación. */
 interface PeriodoComp { pk: number; label: string; sub: string | null; fact: number }
@@ -85,6 +89,9 @@ export const Produccion = () => {
     }
     return [...map.entries()].map(([k, v]) => ({ k, v })).sort((a, b) => b.v - a.v);
   }, [resultado, dim]);
+
+  // Máximo del desglose, para las barras de proporción (la lista viene ordenada desc).
+  const maxDesglose = desglose[0]?.v || 0;
 
   // ── Comparación: facturado por (entidad, período) con variación vs anterior ──
   const comparacion = useMemo<EntradaComp[] | null>(() => {
@@ -213,7 +220,7 @@ export const Produccion = () => {
                   <div className="flex items-center" style={{ gap: 12, flexWrap: 'wrap' }}>
                     <div>
                       <div className="uppercase-meta">Total facturado del período</div>
-                      <div className="tabular" style={{ fontSize: 26, fontWeight: 600, color: 'var(--ink)', letterSpacing: '-0.02em' }}>{fmtAR(resultado.total)}</div>
+                      <div className="tabular" style={{ fontSize: 26, fontWeight: 600, color: 'var(--ink)', letterSpacing: '-0.02em' }}>{fmtAR0(resultado.total)}</div>
                     </div>
                     <div style={{ marginLeft: 'auto' }}>{dimToggle}</div>
                     <button onClick={guardarSnapshot} className="vc-btn-primary" style={{ height: 36, background: 'var(--positive)', borderColor: 'var(--positive)' }}>
@@ -222,7 +229,7 @@ export const Produccion = () => {
                   </div>
                   {resultado.sinMaestro > 0 && (
                     <div style={{ marginTop: 6, fontSize: 11, color: 'var(--muted)' }}>
-                      {fmtAR(resultado.sinMaestro)} de vets que no están en el maestro (no se incluyen en el desglose).
+                      {fmtAR0(resultado.sinMaestro)} de vets que no están en el maestro (no se incluyen en el desglose).
                     </div>
                   )}
                   {guardado && (
@@ -230,13 +237,22 @@ export const Produccion = () => {
                       {guardado}
                     </div>
                   )}
-                  <div className="scroll-thin" style={{ marginTop: 12, maxHeight: 320, overflowY: 'auto', border: '1px solid var(--line-2)', borderRadius: 8 }}>
-                    {desglose.map((r, i) => (
-                      <div key={r.k} className="flex items-center" style={{ gap: 12, padding: '8px 14px', borderTop: i === 0 ? 'none' : '1px solid var(--line-2)' }}>
-                        <span className="flex-1 truncate" style={{ fontSize: 12.5, color: 'var(--ink)', fontWeight: 500 }} title={r.k}>{r.k}</span>
-                        <span className="tabular" style={{ fontSize: 12.5, color: 'var(--ink)', fontWeight: 600 }}>{fmtAR(r.v)}</span>
-                      </div>
-                    ))}
+                  <div className="uppercase-meta" style={{ marginTop: 14, marginBottom: 6 }}>Desglose por {dim}</div>
+                  <div className="scroll-thin" style={{ maxHeight: 320, overflowY: 'auto', border: '1px solid var(--line-2)', borderRadius: 8 }}>
+                    {desglose.map((r, i) => {
+                      const pct = maxDesglose > 0 ? (r.v / maxDesglose) * 100 : 0;
+                      return (
+                        <div key={r.k} style={{ padding: '8px 14px', borderTop: i === 0 ? 'none' : '1px solid var(--line-2)' }}>
+                          <div className="flex items-center" style={{ gap: 12 }}>
+                            <span className="flex-1 truncate" style={{ fontSize: 12.5, color: 'var(--ink)', fontWeight: 500 }} title={r.k}>{r.k}</span>
+                            <span className="tabular" style={{ fontSize: 12.5, color: 'var(--ink)', fontWeight: 600 }}>{fmtAR0(r.v)}</span>
+                          </div>
+                          <div style={{ marginTop: 5, height: 4, borderRadius: 99, background: 'var(--surface-3)', overflow: 'hidden' }}>
+                            <div style={{ width: `${pct}%`, height: '100%', background: 'var(--brand)', borderRadius: 99 }} />
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -249,7 +265,7 @@ export const Produccion = () => {
                     {mesesGuardados.map((m) => (
                       <div key={m.anio * 100 + m.mes} className="flex items-center" style={{ gap: 10, padding: '7px 10px', background: 'var(--surface-2)', border: '1px solid var(--line)', borderRadius: 8 }}>
                         <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink)', width: 110 }}>{MES_CORTOS[m.mes - 1]} {m.anio}</span>
-                        <span className="tabular flex-1" style={{ fontSize: 12, color: 'var(--ink-2)' }}>{fmtAR(m.total)} · {m.vets} vets</span>
+                        <span className="tabular flex-1" style={{ fontSize: 12, color: 'var(--ink-2)' }}>{fmtAR0(m.total)} · {m.vets} vets</span>
                         {confirmDel === m.anio * 100 + m.mes ? (
                           <span className="flex items-center" style={{ gap: 6 }}>
                             <span style={{ fontSize: 11.5, color: 'var(--negative)', fontWeight: 600 }}>¿Borrar?</span>
@@ -273,40 +289,34 @@ export const Produccion = () => {
             </div>
           </Card>
 
-          {/* ── Módulo 2: comparación de facturación entre períodos ── */}
+          {/* ── Módulo 2: comparación de facturación entre períodos ──
+              Una categoría por vez (selector arriba) y cada entidad en su
+              propia tarjeta compacta con sus períodos y la variación. Antes
+              era una sola tabla plana con todas las entidades mezcladas. */}
           <Card title="Comparación de facturación" eyebrow="Cuánto facturó cada uno en cada período y la variación contra el anterior">
             {!comparacion || comparacion.length === 0 ? (
               <Empty msg="Todavía no hay snapshots de facturación guardados. Procesá un mes arriba y guardá el snapshot; con dos o más meses aparecen las variaciones." />
             ) : (
               <>
-                <div className="flex items-center" style={{ gap: 14, padding: '12px 18px 0', flexWrap: 'wrap' }}>
-                  {dimToggle}
+                {/* Barra de control: selector de categoría (las tres partes) + vista mes/año */}
+                <div className="flex items-center" style={{ gap: 14, padding: '14px 18px', borderBottom: '1px solid var(--line-2)', flexWrap: 'wrap' }}>
+                  <div className="flex items-center" style={{ gap: 8 }}>
+                    <span className="uppercase-meta">Ver por</span>
+                    {dimToggle}
+                  </div>
                   <div style={{ marginLeft: 'auto' }}>{vistaToggle}</div>
                 </div>
-                <div className="flex items-center" style={{ gap: 12, padding: '12px 18px 6px' }}>
-                  <span className="uppercase-meta" style={{ width: 170 }}>{dim}</span>
-                  <span className="uppercase-meta" style={{ width: 110 }}>{vista === 'mes' ? 'Mes' : 'Año'}</span>
-                  <span className="uppercase-meta flex-1" style={{ textAlign: 'right' }}>Facturado</span>
-                  <span className="uppercase-meta" style={{ width: 90, textAlign: 'right' }}>Δ vs anterior</span>
+
+                <div className="flex items-center" style={{ gap: 8, padding: '12px 18px 0' }}>
+                  <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>
+                    {comparacion.length} {comparacion.length === 1 ? dim : dimPlural(dim)} · ordenadas por facturado
+                  </span>
                 </div>
-                <div className="scroll-thin" style={{ maxHeight: 520, overflowY: 'auto' }}>
-                  {comparacion.map((e) => (
-                    e.periodos.map((p, idx) => {
-                      const prev = idx > 0 ? e.periodos[idx - 1] : null;
-                      const dF = prev && prev.fact > 0 ? ((p.fact - prev.fact) / prev.fact) * 100 : null;
-                      return (
-                        <div key={e.key + '-' + p.pk} className="flex items-center" style={{ gap: 12, padding: '7px 18px', borderTop: idx === 0 ? '1px solid var(--line)' : '1px solid var(--line-2)' }}>
-                          <span className="truncate" style={{ width: 170, fontSize: 12.5, color: idx === 0 ? 'var(--ink)' : 'var(--faded)', fontWeight: idx === 0 ? 600 : 400 }} title={e.key}>{idx === 0 ? e.key : ''}</span>
-                          <span style={{ width: 110, fontSize: 12, color: 'var(--ink-2)' }}>
-                            {p.label}
-                            {p.sub && <span style={{ marginLeft: 5, fontSize: 10.5, color: 'var(--faded)' }}>({p.sub})</span>}
-                          </span>
-                          <span className="tabular flex-1" style={{ textAlign: 'right', fontSize: 12.5, color: 'var(--ink)', fontWeight: 600 }}>{fmtAR(p.fact)}</span>
-                          <span style={{ width: 90, textAlign: 'right' }}><Delta v={dF} /></span>
-                        </div>
-                      );
-                    })
-                  ))}
+
+                <div className="scroll-thin" style={{ maxHeight: 560, overflowY: 'auto', padding: '12px 18px 18px' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 12, alignItems: 'start' }}>
+                    {comparacion.map((e) => <EntidadComp key={e.key} e={e} />)}
+                  </div>
                 </div>
               </>
             )}
@@ -319,6 +329,48 @@ export const Produccion = () => {
 };
 
 /* ───── Subcomponentes ───── */
+
+/**
+ * Tarjeta de una entidad (localidad / veterinario / viajante) en la
+ * comparación: encabezado con el nombre, el total acumulado y la tendencia
+ * del último período contra el anterior; debajo, un chip por período con su
+ * facturado y la variación. Reemplaza las filas planas que antes mezclaban
+ * todas las entidades en una sola tabla.
+ */
+const EntidadComp = ({ e }: { e: EntradaComp }) => {
+  const n = e.periodos.length;
+  const last = e.periodos[n - 1];
+  const prev = n > 1 ? e.periodos[n - 2] : null;
+  // Tendencia titular: lo más accionable es "¿subió o bajó en el último período?".
+  const trend = prev && prev.fact > 0 ? ((last.fact - prev.fact) / prev.fact) * 100 : null;
+
+  return (
+    <div style={{ border: '1px solid var(--line)', borderRadius: 10, background: 'var(--surface)', overflow: 'hidden', boxShadow: 'var(--shadow-card)' }}>
+      <div className="flex items-center" style={{ gap: 10, padding: '9px 12px', borderBottom: '1px solid var(--line-2)', background: 'var(--surface-2)' }}>
+        <span className="flex-1 truncate" style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink)' }} title={e.key}>{e.key}</span>
+        <span className="tabular" style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--ink)' }}>{fmtAR0(e.total)}</span>
+        {trend !== null && <Delta v={trend} />}
+      </div>
+      <div className="flex" style={{ gap: 6, padding: '10px 12px', flexWrap: 'wrap' }}>
+        {e.periodos.map((p, idx) => {
+          const pr = idx > 0 ? e.periodos[idx - 1] : null;
+          const d = pr && pr.fact > 0 ? ((p.fact - pr.fact) / pr.fact) * 100 : null;
+          return (
+            <div key={p.pk} style={{ flex: '1 0 auto', minWidth: 84, border: '1px solid var(--line-2)', borderRadius: 7, padding: '6px 9px', background: 'var(--surface)' }}>
+              <div className="uppercase-meta" style={{ fontSize: 9.5, letterSpacing: '0.04em' }}>
+                {p.label}{p.sub && <span style={{ color: 'var(--faded)', textTransform: 'none' }}> · {p.sub}</span>}
+              </div>
+              <div className="tabular" style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink)', marginTop: 3 }}>{fmtAR0(p.fact)}</div>
+              <div style={{ marginTop: 2, height: 14 }}>
+                {d !== null ? <Delta v={d} /> : <span style={{ fontSize: 10, color: 'var(--faded)' }}>—</span>}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
 
 const Delta = ({ v }: { v: number | null }) => {
   if (v === null) return <span style={{ fontSize: 11, color: 'var(--faded)' }}>—</span>;

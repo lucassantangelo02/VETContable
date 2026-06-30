@@ -5,6 +5,7 @@ import {
   calcularTramoAging,
   normalizarNombre,
   clasificarComprobanteResumen,
+  acumularFacturadoEnRango,
 } from './normalizar';
 
 /* ════════════════════════════════════════════════════════════════
@@ -183,5 +184,105 @@ describe('clasificarComprobanteResumen', () => {
     expect(clasificarComprobanteResumen(fila({ 1: 'FECHA ', 2: 'COMPROBANTE', 8: 'DEBE', 9: 'HABER' }))).toBeNull();
     expect(clasificarComprobanteResumen(fila({ 1: 'Cuenta:  AMETZA | PES' }))).toBeNull();
     expect(clasificarComprobanteResumen([])).toBeNull();
+  });
+});
+
+/* ════════════════════════════════════════════════════════════════
+   acumularFacturadoEnRango — núcleo del "facturado del período".
+   Es lo que decide qué entra en cada mes; estos tests fijan el filtro
+   mes a mes con datos sintéticos (marzo vs mayo), que es justo lo que
+   hay que poder verificar sin depender de los archivos reales de Drive.
+
+   Layout de fila: [1]=FECHA, [2]=COMPROBANTE, [8]=DEBE, [9]=HABER.
+   ════════════════════════════════════════════════════════════════ */
+describe('acumularFacturadoEnRango', () => {
+  // Construye una fila de resumen de 12 columnas con los campos dados.
+  const fila = (parts: Record<number, unknown>): unknown[] => {
+    const row = new Array(12).fill('');
+    for (const k of Object.keys(parts)) row[Number(k)] = parts[Number(k)];
+    return row;
+  };
+  const cliente = (nombre: string) => fila({ 1: `CLIENTE: ${nombre}` });
+  const debe = (fecha: string, comp: string, monto: number) => fila({ 1: fecha, 2: comp, 8: String(monto) });
+  const haber = (fecha: string, comp: string, monto: number) => fila({ 1: fecha, 2: comp, 9: String(monto) });
+
+  // Mismo armado de rango que procesarFacturadoPeriodo: 'hasta' incluye el día entero.
+  const rango = (desde: string, hasta: string): [number, number] => [
+    parsearFechaArg(desde)!.getTime(),
+    parsearFechaArg(hasta)!.getTime() + (24 * 60 * 60 * 1000 - 1),
+  ];
+
+  const k = (nombre: string) => normalizarNombre(nombre);
+
+  // Dataset con movimientos de marzo y mayo para dos clientes.
+  const archivo: unknown[][] = [
+    cliente('BELLOCQ JOSEFINA'),
+    debe('15/03/2026', 'FC-A-00001', 100000), // marzo
+    debe('20/05/2026', 'DI-00002', 50000),    // mayo
+    haber('25/05/2026', 'NC-00003', 10000),   // mayo — la NC resta
+    haber('18/05/2026', 'REC-00004', 99999),  // mayo — pago, NO factura
+    cliente('PEREZ JUAN'),
+    debe('05/03/2026', 'FC-A-00005', 7000),   // marzo
+    debe('10/05/2026', 'FC-A-00006', 30000),  // mayo
+  ];
+
+  it('separa marzo de mayo: cada mes suma sólo sus comprobantes', () => {
+    const [d1, h1] = rango('2026-03-01', '2026-03-31');
+    const marzo = acumularFacturadoEnRango([archivo], d1, h1);
+    expect(marzo.size).toBe(2);
+    expect(marzo.get(k('BELLOCQ JOSEFINA'))!.monto).toBe(100000);
+    expect(marzo.get(k('PEREZ JUAN'))!.monto).toBe(7000);
+
+    const [d2, h2] = rango('2026-05-01', '2026-05-31');
+    const mayo = acumularFacturadoEnRango([archivo], d2, h2);
+    expect(mayo.size).toBe(2);
+    // BELLOCQ: DI 50000 − NC 10000 = 40000 (el REC no entra).
+    expect(mayo.get(k('BELLOCQ JOSEFINA'))!.monto).toBe(40000);
+    expect(mayo.get(k('PEREZ JUAN'))!.monto).toBe(30000);
+  });
+
+  it('los pagos (REC/CI) y el saldo anterior no cuentan como facturación', () => {
+    const archivoPagos: unknown[][] = [
+      cliente('SOLO PAGOS'),
+      fila({ 1: '10/05/2026', 2: 'SALDO ANTERIOR', 4: 'SALDO ANTERIOR al 2026-04-30', 11: '500000' }),
+      haber('11/05/2026', 'REC-1', 80000),
+      haber('12/05/2026', 'CI-1', 20000),
+    ];
+    const [d, h] = rango('2026-05-01', '2026-05-31');
+    const res = acumularFacturadoEnRango([archivoPagos], d, h);
+    expect(res.size).toBe(0); // nada de esto es facturación
+  });
+
+  it('suma el mismo cliente entre varios archivos', () => {
+    const archA: unknown[][] = [cliente('BELLOCQ JOSEFINA'), debe('10/05/2026', 'FC-1', 50000)];
+    const archB: unknown[][] = [cliente('Bellocq, Josefina'), debe('20/05/2026', 'FC-2', 25000)];
+    const [d, h] = rango('2026-05-01', '2026-05-31');
+    const res = acumularFacturadoEnRango([archA, archB], d, h);
+    // Mismo cliente (normaliza igual aunque venga con coma/orden distinto).
+    expect(res.size).toBe(1);
+    expect(res.get(k('BELLOCQ JOSEFINA'))!.monto).toBe(75000);
+  });
+
+  it('respeta los límites del rango: incluye el día "hasta", excluye el siguiente', () => {
+    const arch: unknown[][] = [
+      cliente('LIMITE'),
+      debe('31/05/2026', 'FC-1', 1000), // último día de mayo → entra
+      debe('01/06/2026', 'FC-2', 9999), // primer día de junio → afuera
+    ];
+    const [d, h] = rango('2026-05-01', '2026-05-31');
+    const res = acumularFacturadoEnRango([arch], d, h);
+    expect(res.get(k('LIMITE'))!.monto).toBe(1000);
+  });
+
+  it('ignora movimientos que aparecen antes de cualquier fila de cliente', () => {
+    const arch: unknown[][] = [
+      debe('10/05/2026', 'FC-1', 12345), // sin CLIENTE: previo → se descarta
+      cliente('RECIEN AHORA'),
+      debe('11/05/2026', 'FC-2', 500),
+    ];
+    const [d, h] = rango('2026-05-01', '2026-05-31');
+    const res = acumularFacturadoEnRango([arch], d, h);
+    expect(res.size).toBe(1);
+    expect(res.get(k('RECIEN AHORA'))!.monto).toBe(500);
   });
 });
