@@ -58,7 +58,7 @@ export const Produccion = () => {
       const r = await procesarFacturadoPeriodo(desde, hasta);
       setResultado(r);
     } catch (e) {
-      setResultado({ ok: false, total: 0, porVet: [], sinMaestro: 0, archivos: 0, errores: [e instanceof Error ? e.message : String(e)] });
+      setResultado({ ok: false, total: 0, porVet: [], porMes: [], sinMaestro: 0, archivos: 0, errores: [e instanceof Error ? e.message : String(e)] });
     } finally {
       setProcesando(false);
     }
@@ -237,6 +237,20 @@ export const Produccion = () => {
                       {guardado}
                     </div>
                   )}
+                  {resultado.porMes.length > 1 && (
+                    <div style={{ marginTop: 14 }}>
+                      <div className="uppercase-meta" style={{ marginBottom: 6 }}>Facturado por mes (dentro del rango)</div>
+                      <div className="flex" style={{ gap: 8, flexWrap: 'wrap' }}>
+                        {resultado.porMes.map((m) => (
+                          <div key={m.anio * 100 + m.mes} style={{ flex: '1 0 auto', minWidth: 120, border: '1px solid var(--line-2)', borderRadius: 8, padding: '8px 12px', background: 'var(--surface-2)' }}>
+                            <div className="uppercase-meta" style={{ fontSize: 10 }}>{MES_CORTOS[m.mes - 1]} {m.anio}</div>
+                            <div className="tabular" style={{ fontSize: 15, fontWeight: 700, color: 'var(--ink)', marginTop: 2 }}>{fmtAR0(m.facturado)}</div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   <div className="uppercase-meta" style={{ marginTop: 14, marginBottom: 6 }}>Desglose por {dim}</div>
                   <div className="scroll-thin" style={{ maxHeight: 320, overflowY: 'auto', border: '1px solid var(--line-2)', borderRadius: 8 }}>
                     {desglose.map((r, i) => {

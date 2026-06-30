@@ -18,7 +18,7 @@ import { listFolder, downloadFile, base64ToBytes, DriveFile } from './drive';
 import { getDriveCredentialsJson } from '../store/config';
 import { useConfig } from '../store/config';
 import { getDb } from './db';
-import { normalizarNombre, limpiarMonto, calcularTramoAging, parsearFechaArg, clasificarComprobanteResumen, acumularFacturadoEnRango } from './normalizar';
+import { normalizarNombre, limpiarMonto, calcularTramoAging, parsearFechaArg, clasificarComprobanteResumen, acumularFacturadoEnRango, acumularFacturadoPorMes } from './normalizar';
 import { logEvent, reapplyPagosManuales, recomputarFaltantes } from './repository';
 
 /*
@@ -1085,10 +1085,14 @@ export interface FacturadoVetRow {
   facturado: number;
 }
 
+/** Facturado de un mes dentro del rango procesado (para la distribución mensual). */
+export interface FacturadoMesRow { anio: number; mes: number; facturado: number; }
+
 export interface FacturadoPeriodoResult {
   ok: boolean;
   total: number;
   porVet: FacturadoVetRow[];
+  porMes: FacturadoMesRow[];   // distribución del rango por mes de la fecha del comprobante
   sinMaestro: number;     // facturado de vets que no están en el maestro
   archivos: number;
   errores: string[];
@@ -1096,7 +1100,7 @@ export interface FacturadoPeriodoResult {
 
 export async function procesarFacturadoPeriodo(desde: string, hasta: string): Promise<FacturadoPeriodoResult> {
   const errores: string[] = [];
-  const result: FacturadoPeriodoResult = { ok: false, total: 0, porVet: [], sinMaestro: 0, archivos: 0, errores };
+  const result: FacturadoPeriodoResult = { ok: false, total: 0, porVet: [], porMes: [], sinMaestro: 0, archivos: 0, errores };
 
   const dDesde = parsearFechaArg(desde);
   const dHasta = parsearFechaArg(hasta);
@@ -1131,6 +1135,12 @@ export async function procesarFacturadoPeriodo(desde: string, hasta: string): Pr
     archivosValidos.push(item.filas);
   }
   const porVetNorm = acumularFacturadoEnRango(archivosValidos, tDesde, tHasta);
+
+  // Distribución del rango por mes (clave año*100+mes), ordenada cronológicamente.
+  const mesMap = acumularFacturadoPorMes(archivosValidos, tDesde, tHasta);
+  result.porMes = [...mesMap.entries()]
+    .map(([mk, v]) => ({ anio: Math.floor(mk / 100), mes: mk % 100, facturado: Math.round(v * 100) / 100 }))
+    .sort((a, b) => (a.anio * 100 + a.mes) - (b.anio * 100 + b.mes));
 
   // Resolver contra el maestro (para id, localidad y viajante).
   const maestro = await getDb().select<{ id: number; nombre: string; nombre_norm: string; localidad: string | null; viajante: string | null }>(`

@@ -261,3 +261,53 @@ export const acumularFacturadoEnRango = (
 
   return porVetNorm;
 };
+
+/**
+ * Como `acumularFacturadoEnRango` pero agrupa por MES de la fecha del
+ * comprobante (clave numérica `año*100 + mes`) en vez de por cliente. Sirve
+ * para ver la distribución mensual de un rango: filtrar 01/03–30/04 y ver
+ * cuánto cae en marzo y cuánto en abril (los resúmenes de cuenta traen
+ * movimientos de varios meses, no sólo del mes en curso).
+ *
+ * Misma clasificación y mismos filtros que `acumularFacturadoEnRango`, así el
+ * gran total por mes coincide con el total por cliente del mismo rango.
+ */
+export const acumularFacturadoPorMes = (
+  archivos: unknown[][][],
+  tDesde: number,
+  tHasta: number,
+): Map<number, number> => {
+  const porMes = new Map<number, number>();
+
+  for (const filas of archivos) {
+    if (!filas) continue;
+    let veteActual = '';
+    for (const col of filas) {
+      if (!col || col.length === 0) continue;
+
+      const rowStr = col.map((c) => (c ?? '').toString()).join(';').toUpperCase();
+      if (rowStr.includes('CLIENTE:') && !rowStr.includes('TOTAL GENERAL')) {
+        const raw = (col[3] || col[2] || col[1] || '').toString().toUpperCase();
+        veteActual = raw.replace('CLIENTE:', '').replace(/;/g, '').trim();
+        continue;
+      }
+
+      const comp = clasificarComprobanteResumen(col);
+      if (!comp || (comp.tipo !== 'FC' && comp.tipo !== 'DI' && comp.tipo !== 'ND' && comp.tipo !== 'NC')) continue;
+
+      const fecha = parsearFechaArg(comp.fecha);
+      if (!fecha) continue;
+      const t = fecha.getTime();
+      if (t < tDesde || t > tHasta) continue;
+      if (!veteActual) continue;
+
+      const monto = comp.tipo === 'NC' ? -comp.monto : comp.monto;
+      if (monto === 0) continue;
+
+      const mk = fecha.getFullYear() * 100 + (fecha.getMonth() + 1);
+      porMes.set(mk, (porMes.get(mk) || 0) + monto);
+    }
+  }
+
+  return porMes;
+};

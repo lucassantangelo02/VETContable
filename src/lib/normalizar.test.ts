@@ -6,6 +6,7 @@ import {
   normalizarNombre,
   clasificarComprobanteResumen,
   acumularFacturadoEnRango,
+  acumularFacturadoPorMes,
 } from './normalizar';
 
 /* ════════════════════════════════════════════════════════════════
@@ -284,5 +285,23 @@ describe('acumularFacturadoEnRango', () => {
     const res = acumularFacturadoEnRango([arch], d, h);
     expect(res.size).toBe(1);
     expect(res.get(k('RECIEN AHORA'))!.monto).toBe(500);
+  });
+
+  // Distribución por mes: un mismo rango amplio se reparte por mes de la fecha.
+  // Reusa el mismo dataset (marzo + mayo) y comprueba la suma de cada mes.
+  it('por mes: reparte el rango por el mes de cada comprobante', () => {
+    const [d, h] = rango('2026-01-01', '2026-12-31');
+    const m = acumularFacturadoPorMes([archivo], d, h);
+    expect(m.size).toBe(2);
+    expect(m.get(202603)).toBe(107000); // marzo: BELLOCQ 100000 + PEREZ 7000
+    expect(m.get(202605)).toBe(70000);  // mayo: 50000 − 10000 (NC) + 30000 (REC no cuenta)
+  });
+
+  it('por mes: respeta el rango (sólo los meses dentro del filtro)', () => {
+    const [d, h] = rango('2026-05-01', '2026-05-31');
+    const m = acumularFacturadoPorMes([archivo], d, h);
+    expect(m.size).toBe(1);
+    expect(m.get(202605)).toBe(70000);
+    expect(m.has(202603)).toBe(false);
   });
 });
